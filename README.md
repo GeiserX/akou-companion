@@ -67,7 +67,7 @@ The Android app is in `android/` and builds with JDK 17 and the Android SDK: `cd
 **Disclosure.** The hosting links below are affiliate links: if you sign up through them, the maintainer earns a commission at no extra cost to you.
 
 - [Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB): 20% off your first plan with the code `ZETQINFOOMAB`.
-- [Railway](https://railway.com?referralCode=QfZlHJ): $20 of starter credit.
+- [Railway](https://railway.com?referralCode=QfZlHJ): $20 of credit when you move to a paid plan.
 - Every other offer is on the [referrals hub](https://geiserx.github.io/referrals/).
 
 [CashPilot](https://github.com/GeiserX/CashPilot) is a self-hosted dashboard that runs passive-income apps on hardware you already have. What it earns depends on your country, ISP and hardware. Its sign-up links are referral links that also support these projects.
