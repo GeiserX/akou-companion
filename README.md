@@ -62,6 +62,18 @@ The Android app is in `android/` and builds with JDK 17 and the Android SDK: `cd
 - [The live protocol](docs/PROTOCOL.md): akou's `GET /v1/live`, frames, messages, close codes
 - [akou server guide](https://github.com/GeiserX/akou/blob/main/docs/server.md): running the server the app talks to
 
+## Support this project
+
+**Disclosure.** The hosting links below are affiliate links: if you sign up through them, the maintainer earns a commission at no extra cost to you.
+
+- [Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB): 20% off your first plan with the code `ZETQINFOOMAB`.
+- [Railway](https://railway.com?referralCode=QfZlHJ): $20 of starter credit.
+- Every other offer is on the [referrals hub](https://geiserx.github.io/referrals/).
+
+[CashPilot](https://github.com/GeiserX/CashPilot) is a self-hosted dashboard that runs passive-income apps on hardware you already have. What it earns depends on your country, ISP and hardware. Its sign-up links are referral links that also support these projects.
+
+A star on [GitHub](https://github.com/GeiserX/akou-companion) helps other people find the project. You can also back the work on [GitHub Sponsors](https://github.com/sponsors/geiserx), [Patreon](https://www.patreon.com/geiser) or [Buy Me a Coffee](https://www.buymeacoffee.com/geiser).
+
 ## License
 
 [GPL-3.0-or-later](LICENSE), with an additional permission under section 7 for distribution through Apple's App Store and TestFlight ([NOTICE](NOTICE)).
