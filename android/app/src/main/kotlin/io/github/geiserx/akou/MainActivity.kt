@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         thread(name = "akou-start-up") {
             Uploads.get(app).startUp { recorder.fileInUse }
             // A Leave demo cut short by a dead process left its recording: it goes now.
-            runBlocking { DemoMode.sweepIfOff(app, inUse = recorder.fileInUse) }
+            runBlocking { DemoMode.sweepIfOff(app, inUse = { recorder.fileInUse }) }
         }
     }
 

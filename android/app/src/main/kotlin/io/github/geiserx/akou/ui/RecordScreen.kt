@@ -66,7 +66,11 @@ fun RecordScreen(onSettings: () -> Unit) {
     val startError by RecordingService.startError.collectAsState()
     val items by uploads.items.collectAsState()
     val settings = remember { Settings(context) }
-    val demo by settings.demo.collectAsState(initial = false)
+    // Null until DataStore answers: Record waits for it, so a demo recording can never start as one that uploads.
+    val demoSetting by settings.demo.collectAsState(initial = null)
+    val demo = demoSetting == true
+    // Leave demo is writing the setting and deleting the demo's recording: nothing new starts meanwhile.
+    var leaving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var serverNote by remember { mutableStateOf<String?>(null) }
     var permissionNote by remember { mutableStateOf<String?>(null) }
@@ -123,8 +127,17 @@ fun RecordScreen(onSettings: () -> Unit) {
             ) {
                 Text("Demo: nothing leaves this phone", color = MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.bodyMedium)
                 TextButton(
-                    onClick = { scope.launch { DemoMode.leave(context, settings, recorder.fileInUse) } },
-                    enabled = state == Recorder.State.Idle && !starting,
+                    onClick = {
+                        leaving = true
+                        scope.launch {
+                            try {
+                                DemoMode.leave(context, settings) { recorder.fileInUse }
+                            } finally {
+                                leaving = false
+                            }
+                        }
+                    },
+                    enabled = state == Recorder.State.Idle && !starting && !leaving,
                 ) {
                     Text("Leave demo")
                 }
@@ -132,7 +145,7 @@ fun RecordScreen(onSettings: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("akou", style = MaterialTheme.typography.headlineMedium)
-            TextButton(onClick = onSettings, enabled = state == Recorder.State.Idle) { Text("Settings") }
+            TextButton(onClick = onSettings, enabled = state == Recorder.State.Idle && !leaving && !starting) { Text("Settings") }
         }
 
         val s = state
@@ -165,7 +178,8 @@ fun RecordScreen(onSettings: () -> Unit) {
                     Recorder.State.Stopping -> {}
                 }
             },
-            enabled = state != Recorder.State.Stopping && !(starting && state == Recorder.State.Idle),
+            enabled = state != Recorder.State.Stopping &&
+                !(state == Recorder.State.Idle && (starting || leaving || demoSetting == null)),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (state is Recorder.State.Recording || state is Recorder.State.Paused) "Stop" else "Record") }
         if (s is Recorder.State.Recording || s is Recorder.State.Paused) {

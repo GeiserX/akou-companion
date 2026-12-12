@@ -40,18 +40,26 @@ object DemoMode {
      * recordings. A process that dies between the two leaves files that [sweep] removes at the next
      * start. [inUse] is the file the recorder is writing, which is left alone.
      */
-    suspend fun leave(context: Context, settings: Settings = Settings(context), inUse: File? = null) {
+    suspend fun leave(context: Context, settings: Settings = Settings(context), inUse: () -> File? = { null }) {
+        val files = existing(context)
         settings.leaveDemo()
-        sweep(context, inUse)
+        delete(files, inUse)
     }
 
-    /** At start-up with the demo off: recordings a demo left behind go. */
-    suspend fun sweepIfOff(context: Context, settings: Settings = Settings(context), inUse: File? = null) {
-        if (!settings.demo()) sweep(context, inUse)
+    /**
+     * At start-up with the demo off: recordings a demo left behind go. Only the files that were
+     * there before the setting was read, and never the one the recorder holds when each is deleted,
+     * so a demo entered and started meanwhile keeps its recording.
+     */
+    suspend fun sweepIfOff(context: Context, settings: Settings = Settings(context), inUse: () -> File? = { null }) {
+        val files = existing(context)
+        if (!settings.demo()) delete(files, inUse)
     }
 
-    private fun sweep(context: Context, inUse: File?) {
-        directory(context).listFiles()?.filter { it.absoluteFile != inUse?.absoluteFile }?.forEach(::delete)
+    private fun existing(context: Context): List<File> = directory(context).listFiles()?.toList() ?: emptyList()
+
+    private fun delete(files: List<File>, inUse: () -> File?) {
+        files.filter { it.absoluteFile != inUse()?.absoluteFile }.forEach(::delete)
     }
 
     private fun delete(f: File) {
