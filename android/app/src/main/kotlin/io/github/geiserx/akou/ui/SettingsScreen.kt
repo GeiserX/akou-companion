@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.akou.core.client.ServerProbe
+import io.github.geiserx.akou.demo.DemoMode
 import io.github.geiserx.akou.settings.ServerForm
 import io.github.geiserx.akou.settings.Settings
 import io.github.geiserx.akou.upload.Uploads
@@ -50,6 +52,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     var result by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     val keepLocalCopy by settings.keepLocalCopy.collectAsState(initial = false)
+    val book by settings.book.collectAsState(initial = null)
+    val demo by settings.demo.collectAsState(initial = false)
 
     LaunchedEffect(Unit) {
         val entry = settings.book().servers.firstOrNull()
@@ -75,6 +79,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             savedKey = key.trim().ifEmpty { null }
         }
         if (saved.entry.tested == null) result = null
+        // A real server replaces the demo: its recordings go, and "Record" records to the server.
+        if (settings.demo()) DemoMode.leave(context, settings)
         // A new URL or key: parked uploads get another try, and waiting ones may have a server now.
         withContext(Dispatchers.IO) { Uploads.get(context).settingsChanged() }
         return true
@@ -138,5 +144,15 @@ fun SettingsScreen(onBack: () -> Unit) {
             "Off: a recording is deleted from the phone once the server confirms it keeps the audio.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
         )
+        // With no server, the demo stays one tap away, as on the first-run screen (SettingsView.swift).
+        if (book?.servers?.isEmpty() == true && !demo) {
+            OutlinedButton(onClick = { scope.launch { settings.setDemo(true); onBack() } }, modifier = Modifier.fillMaxWidth()) {
+                Text("Try the demo")
+            }
+            Text(
+                "Records with your microphone, shows a fixed script as live text and plays your recording back. Nothing is sent anywhere.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }

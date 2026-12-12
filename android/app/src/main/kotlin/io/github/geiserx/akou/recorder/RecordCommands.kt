@@ -28,11 +28,19 @@ class RecordCommands(
 ) {
     private val mutex = Mutex()
 
-    fun start(): Job = scope.launch {
+    /**
+     * [demo] is decided when Record is pressed, not read later: a Leave demo that lands before this
+     * start runs must not turn a demo recording into one that uploads, or the reverse.
+     */
+    fun start(demo: Boolean = false): Job = scope.launch {
         mutex.withLock {
             try {
-                val (target, serverId) = resolve()
-                recorder.start(target, serverId)
+                if (demo) {
+                    recorder.start(null, null, demo = true)
+                } else {
+                    val (target, serverId) = resolve()
+                    recorder.start(target, serverId)
+                }
                 started()
             } catch (_: Recorder.Failure.AlreadyRecording) {
                 // A second Start while recording changes nothing.
