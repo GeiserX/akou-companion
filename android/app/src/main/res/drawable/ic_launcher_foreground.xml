@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The glyph of docs/images/app-icon.svg (the iOS icon), in the same 1024 units. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="1.2427"
+        android:scaleY="1.2427">
+        <path
+            android:pathData="M352,512a160,160 0,1 0,320 0a160,160 0,1 0,-320 0"
+            android:strokeWidth="80"
+            android:strokeColor="#F2F3F5"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M672,352V672"
+            android:strokeWidth="80"
+            android:strokeColor="#F2F3F5"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#FF453A"
+            android:pathData="M462,512a50,50 0,1 0,100 0a50,50 0,1 0,-100 0" />
+    </group>
+</vector>
