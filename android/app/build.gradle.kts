@@ -30,12 +30,16 @@ android {
 
     // A release build signs only when all four variables are set (android-release.yml sets them from
     // the Actions secrets, once with the Play upload key for the AAB and once with the release key
-    // for the APK). With none set the release build is unsigned; some but not all set is an error.
-    // No key is ever in the repository.
+    // for the APK). With none set the release build is unsigned; some but not all set fails the
+    // release build when it runs, so a debug build or a Gradle sync still works. No key is ever in
+    // the repository.
     val signing = listOf("AKOU_KEYSTORE_PATH", "AKOU_KEYSTORE_PASSWORD", "AKOU_KEY_ALIAS", "AKOU_KEY_PASSWORD")
         .associateWith { System.getenv(it).orEmpty() }
     if (signing.values.any { it.isNotEmpty() } && signing.values.any { it.isEmpty() }) {
-        throw GradleException("set all of ${signing.keys} or none; missing: ${signing.filterValues { it.isEmpty() }.keys}")
+        val message = "set all of ${signing.keys} or none; missing: ${signing.filterValues { it.isEmpty() }.keys}"
+        tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+            doFirst { throw GradleException(message) }
+        }
     }
     signingConfigs {
         create("release") {
