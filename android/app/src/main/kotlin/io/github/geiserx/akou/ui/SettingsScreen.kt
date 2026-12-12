@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.akou.core.client.ServerProbe
+import io.github.geiserx.akou.demo.DemoMode
 import io.github.geiserx.akou.settings.ServerForm
 import io.github.geiserx.akou.settings.Settings
 import io.github.geiserx.akou.upload.Uploads
@@ -75,6 +76,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             savedKey = key.trim().ifEmpty { null }
         }
         if (saved.entry.tested == null) result = null
+        // A real server replaces the demo: its recordings go, and "Record" records to the server.
+        if (settings.demo()) DemoMode.leave(context, settings)
         // A new URL or key: parked uploads get another try, and waiting ones may have a server now.
         withContext(Dispatchers.IO) { Uploads.get(context).settingsChanged() }
         return true

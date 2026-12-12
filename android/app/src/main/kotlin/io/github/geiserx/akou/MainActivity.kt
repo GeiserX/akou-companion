@@ -11,19 +11,25 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.geiserx.akou.recorder.RecordingService
 import io.github.geiserx.akou.ui.RecordScreen
+import io.github.geiserx.akou.settings.Settings
 import io.github.geiserx.akou.ui.SettingsScreen
+import io.github.geiserx.akou.ui.WelcomeScreen
 import io.github.geiserx.akou.upload.Uploads
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
-/** The Record screen and the server settings, dark by default. */
+/** The first-run screen, the Record screen and the server settings, dark by default. */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -32,9 +38,26 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    val store = remember { Settings(applicationContext) }
+                    val scope = rememberCoroutineScope()
+                    // Null until DataStore has answered, so a phone with a server never sees the first-run screen flash.
+                    val welcomed by store.welcomed.collectAsState(initial = null)
+                    val book by store.book.collectAsState(initial = null)
                     var settings by rememberSaveable { mutableStateOf(false) }
                     BackHandler(enabled = settings) { settings = false }
-                    if (settings) SettingsScreen(onBack = { settings = false }) else RecordScreen(onSettings = { settings = true })
+                    when {
+                        welcomed == null || book == null -> {}
+                        settings -> SettingsScreen(onBack = { settings = false })
+                        welcomed == false && book?.servers.isNullOrEmpty() -> WelcomeScreen(
+                            onAddServer = {
+                                scope.launch { store.setWelcomed(true) }
+                                settings = true
+                            },
+                            onDemo = { scope.launch { store.setDemo(true) } },
+                            onSkip = { scope.launch { store.setWelcomed(true) } },
+                        )
+                        else -> RecordScreen(onSettings = { settings = true })
+                    }
                 }
             }
         }

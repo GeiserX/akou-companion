@@ -2,10 +2,13 @@
 package io.github.geiserx.akou.ui
 
 import android.Manifest
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,13 +24,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -35,13 +41,16 @@ import io.github.geiserx.akou.core.client.LiveSession
 import io.github.geiserx.akou.core.client.LiveTranscript
 import io.github.geiserx.akou.core.client.ServerProbe
 import io.github.geiserx.akou.core.client.UploadQueue
+import io.github.geiserx.akou.demo.DemoMode
 import io.github.geiserx.akou.recorder.Recorder
 import io.github.geiserx.akou.recorder.RecordingService
 import io.github.geiserx.akou.settings.Settings
 import io.github.geiserx.akou.upload.Uploads
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
 
-/** Start and stop, the elapsed time, the live words and the last recording's upload. */
+/** Start and stop, the elapsed time, the live words and the last recording's upload, or in the demo its playback. */
 @Composable
 fun RecordScreen(onSettings: () -> Unit) {
     val context = LocalContext.current
@@ -53,12 +62,20 @@ fun RecordScreen(onSettings: () -> Unit) {
     val lastError by recorder.lastError.collectAsState()
     val startError by RecordingService.startError.collectAsState()
     val items by uploads.items.collectAsState()
+    val settings = remember { Settings(context) }
+    val demo by settings.demo.collectAsState(initial = false)
+    val scope = rememberCoroutineScope()
     var serverNote by remember { mutableStateOf<String?>(null) }
     var permissionNote by remember { mutableStateOf<String?>(null) }
 
     // Whether "Record to" has live text, so the screen can say so before recording (RecordView.swift).
-    LaunchedEffect(Unit) {
-        val target = Settings(context).recordTarget()
+    LaunchedEffect(demo) {
+        if (demo) {
+            serverNote = "The live words are a fixed script, whatever you say. Your recording stays on this phone, " +
+                "and is deleted when you leave the demo."
+            return@LaunchedEffect
+        }
+        val target = settings.recordTarget()
         if (target == null) {
             recorder.serverSupportsLive = null
             serverNote = "No server set: recordings stay on the phone, without live text. Add one in Settings."
@@ -86,6 +103,19 @@ fun RecordScreen(onSettings: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (demo) {
+            // Shown while the demo is on, with the way out (DemoBanner in WelcomeView.swift).
+            Row(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Demo: nothing leaves this phone", color = MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { scope.launch { DemoMode.leave(context, settings) } }, enabled = state == Recorder.State.Idle) {
+                    Text("Leave demo")
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("akou", style = MaterialTheme.typography.headlineMedium)
             TextButton(onClick = onSettings, enabled = state == Recorder.State.Idle) { Text("Settings") }
@@ -135,7 +165,12 @@ fun RecordScreen(onSettings: () -> Unit) {
         serverNote?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
         if (state != Recorder.State.Idle) Text(liveLine(live), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        items.lastOrNull()?.let { Text(uploadLine(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (!demo) items.lastOrNull()?.let { Text(uploadLine(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (demo && state == Recorder.State.Idle) {
+            // Read again whenever the recorder comes back to idle: a recording that just stopped is the newest.
+            val latest = remember(state) { DemoMode.latest(context) }
+            latest?.let { DemoPlayback(it) }
+        }
 
         LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(transcript.items) { item ->
@@ -152,6 +187,49 @@ fun RecordScreen(onSettings: () -> Unit) {
         }
         Spacer(Modifier.padding(4.dp))
     }
+}
+
+/** Plays the last demo recording back through the speaker, so the demo shows the microphone really recorded. */
+@Composable
+private fun DemoPlayback(file: File) {
+    var player by remember(file) { mutableStateOf<MediaPlayer?>(null) }
+    var error by remember(file) { mutableStateOf<String?>(null) }
+    DisposableEffect(file) {
+        onDispose {
+            player?.release()
+            player = null
+        }
+    }
+    OutlinedButton(
+        onClick = {
+            val playing = player
+            if (playing != null) {
+                playing.release()
+                player = null
+                return@OutlinedButton
+            }
+            val p = MediaPlayer()
+            try {
+                p.setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+                )
+                p.setDataSource(file.path)
+                p.setOnCompletionListener { done ->
+                    done.release()
+                    if (player === done) player = null
+                }
+                p.prepare()
+                p.start()
+                player = p
+                error = null
+            } catch (e: Exception) {
+                p.release()
+                error = "This recording cannot be played: ${e.message ?: e.javaClass.simpleName}"
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(if (player != null) "Stop playing" else "Play my last recording") }
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }
 
 @Composable

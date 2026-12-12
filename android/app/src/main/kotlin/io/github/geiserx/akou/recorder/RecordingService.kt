@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
 import io.github.geiserx.akou.R
+import io.github.geiserx.akou.demo.DemoMode
 import io.github.geiserx.akou.opus.LibopusEncoder
 import io.github.geiserx.akou.settings.Settings
 import io.github.geiserx.akou.upload.Uploads
@@ -92,7 +93,11 @@ class RecordingService : Service() {
         val r = recorder(this)
         val nm = getSystemService(NotificationManager::class.java)
         watch = scope.launch {
-            serverName = runCatching { Settings(applicationContext).book().recordToServer?.name }.getOrNull()
+            serverName = runCatching {
+                val settings = Settings(applicationContext)
+                // A demo recording stays on the phone, which the notification says without a name.
+                if (settings.demo()) null else settings.book().recordToServer?.name
+            }.getOrNull()
             r.state.collect { state ->
                 // Idle is the start-up notification or the end, which takes the notification away.
                 if (state != Recorder.State.Idle) nm.notify(NOTIFICATION_ID, notificationFor(state, serverName))
@@ -156,6 +161,7 @@ class RecordingService : Service() {
                     hasPermission = { app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
                     makeOutput = { file -> RecordingFile(file, LibopusEncoder()) },
                     makeSource = { sink -> AudioCapture(app, sink) },
+                    demoDirectory = DemoMode.directory(app),
                 ).also { instance = it }
             }
         }
@@ -170,7 +176,7 @@ class RecordingService : Service() {
                     r.onFinished = { f ->
                         // For the measure lane: what the file says against what the microphone delivered.
                         Log.i(TAG, "finished ${f.id}: ${f.seconds} s in the file, ${f.deliveredSamples} samples delivered")
-                        Uploads.get(app).enqueue(f)
+                        if (f.demo) DemoMode.keep(f) else Uploads.get(app).enqueue(f)
                         service?.end()
                     }
                     RecordCommands(
@@ -180,6 +186,7 @@ class RecordingService : Service() {
                             val settings = Settings(app)
                             settings.recordTarget() to settings.book().recordTo
                         },
+                        demo = { Settings(app).demo() },
                         endService = { service?.end() },
                         startFailed = { e ->
                             Log.w(TAG, "recording did not start: $e")
