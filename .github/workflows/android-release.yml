@@ -35,11 +35,12 @@ jobs:
         id: version
         run: |
           version="${GITHUB_REF_NAME#android-v}"
+          # Minor and patch stay under 100, so no two versions share a versionCode.
+          [[ "$version" =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::$GITHUB_REF_NAME is not android-vX.Y.Z with Y and Z under 100"; exit 1; }
           IFS=. read -r major minor patch <<< "$version"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$GITHUB_REF_NAME is not android-vX.Y.Z"; exit 1; }
-          code=$(( major * 10000 + minor * 100 + patch ))
-          grep -q "versionName = \"$version\"" android/app/build.gradle.kts || { echo "::error::android/app/build.gradle.kts versionName is not $version"; exit 1; }
-          grep -q "versionCode = $code\$" android/app/build.gradle.kts || { echo "::error::android/app/build.gradle.kts versionCode is not $code"; exit 1; }
+          code=$(( 10#$major * 10000 + 10#$minor * 100 + 10#$patch ))
+          grep -qxF "        versionName = \"$version\"" android/app/build.gradle.kts || { echo "::error::android/app/build.gradle.kts versionName is not $version"; exit 1; }
+          grep -qxF "        versionCode = $code" android/app/build.gradle.kts || { echo "::error::android/app/build.gradle.kts versionCode is not $code"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # The release notes are the version's entry in android/CHANGELOG.md; a tag without one stops here.
@@ -98,11 +99,20 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          set -euo pipefail
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           apk=android/app/build/outputs/apk/release/app-release.apk
           aab=android/app/build/outputs/bundle/release/app-release.aab
-          apk_cert=$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F')
-          aab_cert=$(keytool -printcert -jarfile "$aab" | sed -n 's/.*SHA256: //p' | head -1 | tr -d ':')
+          # Exactly one signer each, and every AAB entry signed. Not -strict: the keys are self-signed, which -strict reports as an error.
+          apk_certs=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | tr 'a-f' 'A-F' | sort -u)
+          aab_certs=$(keytool -printcert -jarfile "$aab" | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | sort -u)
+          [ "$(printf '%s\n' "$apk_certs" | grep -c .)" = 1 ] || { echo "::error::the APK has not exactly one signer: $apk_certs"; exit 1; }
+          [ "$(printf '%s\n' "$aab_certs" | grep -c .)" = 1 ] || { echo "::error::the AAB has not exactly one signer: $aab_certs"; exit 1; }
+          jarsigner -verify "$aab" > "$RUNNER_TEMP/jarsigner.txt" || { cat "$RUNNER_TEMP/jarsigner.txt"; echo "::error::the AAB signature does not verify"; exit 1; }
+          grep -q "^jar verified" "$RUNNER_TEMP/jarsigner.txt" || { cat "$RUNNER_TEMP/jarsigner.txt"; echo "::error::jarsigner did not verify the AAB"; exit 1; }
+          if grep -qi "unsigned entries" "$RUNNER_TEMP/jarsigner.txt"; then echo "::error::the AAB has unsigned entries"; exit 1; fi
+          apk_cert=$apk_certs
+          aab_cert=$aab_certs
           echo "APK signer $apk_cert"; echo "AAB signer $aab_cert"
           [ "$apk_cert" = "$APK_CERT_SHA256" ] || { echo "::error::the APK is not signed with the release key"; exit 1; }
           [ "$aab_cert" = "$AAB_CERT_SHA256" ] || { echo "::error::the AAB is not signed with the upload key"; exit 1; }

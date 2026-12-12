@@ -336,7 +336,7 @@ A change to the protocol models changes `docs/PROTOCOL.md` in the same PR (AGENT
 ### Decided
 
 1. **Repo.** `android/` inside akou-companion. One protocol rule, shared fixtures and NOTICE, one issue tracker.
-2. **Google Play.** The internal testing track is the release track, with GitHub releases alongside. The release signing certificate is registered in the same developer account for developer verification.
+2. **Google Play.** The closed testing track (Alpha) is the release track, with GitHub releases alongside. The release signing certificate is registered in the same developer account for developer verification.
 3. **applicationId.** `io.github.geiserx.akou`. Permanent once released.
 4. **minSdk.** 31 (Android 12). It gives `setCommunicationDevice`, the clearer FGS start rules and one backup config (`dataExtractionRules`).
 5. **Required check.** `Android` is a second required status check on main, beside `ci-ok`; the Android job stays in its own workflow, so iOS PRs do not wait on Gradle.
