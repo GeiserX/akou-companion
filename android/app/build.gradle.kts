@@ -16,8 +16,8 @@ android {
         minSdk = 31
         targetSdk = 36
         // versionCode is major * 10000 + minor * 100 + patch; android-release.yml checks both against the tag.
-        versionCode = 100
-        versionName = "0.1.0"
+        versionCode = 101
+        versionName = "0.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The real-server test runs only by hand (`am instrument -e class ...EndToEndTests` with its
         // arguments). Skipped through an assumption, AGP writes it into the results as a failure.
