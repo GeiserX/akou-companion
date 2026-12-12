@@ -15,8 +15,9 @@ android {
         applicationId = "io.github.geiserx.akou"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.0.1"
+        // versionCode is major * 10000 + minor * 100 + patch; android-release.yml checks both against the tag.
+        versionCode = 100
+        versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The real-server test runs only by hand (`am instrument -e class ...EndToEndTests` with its
         // arguments). Skipped through an assumption, AGP writes it into the results as a failure.
@@ -25,6 +26,28 @@ android {
         testInstrumentationRunnerArguments["notAnnotation"] = "io.github.geiserx.akou.recorder.ByHand"
         // The pause test hands its file to the host through TestStorage for ffprobe.
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"
+    }
+
+    // A release build signs only when all four variables are set (android-release.yml sets them from
+    // the Actions secrets, once with the Play upload key for the AAB and once with the release key
+    // for the APK). Without them the release build is unsigned; no key is ever in the repository.
+    signingConfigs {
+        create("release") {
+            val path = System.getenv("AKOU_KEYSTORE_PATH")
+            if (!path.isNullOrEmpty()) {
+                storeFile = file(path)
+                storePassword = System.getenv("AKOU_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("AKOU_KEY_ALIAS")
+                keyPassword = System.getenv("AKOU_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            val release = signingConfigs.getByName("release")
+            if (release.storeFile != null) signingConfig = release
+        }
     }
 
     compileOptions {

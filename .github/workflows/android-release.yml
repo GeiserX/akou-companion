@@ -1,0 +1,127 @@
+name: Android release
+
+# Builds and publishes the Android app for an android-v* tag only, so the iOS release path never fires.
+# The APK on GitHub Releases is signed with our release key; the AAB is signed with the Play upload
+# key, and Google re-signs it with Play's app-signing key. A build signed by any other key stops here.
+on:
+  push:
+    tags:
+      - 'android-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Android release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      # Public certificate digests, pinned (docs/ANDROID.md, "Signing").
+      APK_CERT_SHA256: 0CD36F19AECE5E0057DB2A1D9D34CDA0A46A0BCECC3470F2E5AAF9EFF201A625
+      AAB_CERT_SHA256: CE7A93E7D004D4FA19207C8D6DE59F77F3FD4A5E96BEFF77E7187C1EB767B4E2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag against the app's version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#android-v}"
+          IFS=. read -r major minor patch <<< "$version"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$GITHUB_REF_NAME is not android-vX.Y.Z"; exit 1; }
+          code=$(( major * 10000 + minor * 100 + patch ))
+          grep -q "versionName = \"$version\"" android/app/build.gradle.kts || { echo "::error::android/app/build.gradle.kts versionName is not $version"; exit 1; }
+          grep -q "versionCode = $code\$" android/app/build.gradle.kts || { echo "::error::android/app/build.gradle.kts versionCode is not $code"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The release notes are the version's entry in android/CHANGELOG.md; a tag without one stops here.
+      - name: Write the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v v="## $VERSION" '$0 == v || index($0, v " ") == 1 {on=1; next} on && /^## / {exit} on {print}' android/CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::android/CHANGELOG.md has no entry for $VERSION"; exit 1; }
+          cat "$RUNNER_TEMP/notes.md"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            17
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+
+      - name: Decode the keystores
+        env:
+          RELEASE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          UPLOAD_B64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$RELEASE_B64" ] && [ -n "$UPLOAD_B64" ] || { echo "::error::a keystore secret is not set"; exit 1; }
+          printf '%s' "$RELEASE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf '%s' "$UPLOAD_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+
+      - name: Build the AAB (upload key)
+        working-directory: android
+        env:
+          AKOU_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
+          AKOU_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          AKOU_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          AKOU_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 :app:bundleRelease
+
+      - name: Build the APK (release key)
+        working-directory: android
+        env:
+          AKOU_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          AKOU_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AKOU_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          AKOU_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 :app:assembleRelease
+
+      - name: Remove the keystores
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/upload.jks"
+
+      # A wrong digest must fail the same comparison, or the check proves nothing.
+      - name: Check both signers
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          aab=android/app/build/outputs/bundle/release/app-release.aab
+          apk_cert=$("$apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F')
+          aab_cert=$(keytool -printcert -jarfile "$aab" | sed -n 's/.*SHA256: //p' | head -1 | tr -d ':')
+          echo "APK signer $apk_cert"; echo "AAB signer $aab_cert"
+          [ "$apk_cert" = "$APK_CERT_SHA256" ] || { echo "::error::the APK is not signed with the release key"; exit 1; }
+          [ "$aab_cert" = "$AAB_CERT_SHA256" ] || { echo "::error::the AAB is not signed with the upload key"; exit 1; }
+          [ "$apk_cert" != "$AAB_CERT_SHA256" ] || { echo "::error::the two pins are the same key"; exit 1; }
+          mkdir -p dist
+          cp "$apk" "dist/akou-android-$VERSION.apk"
+          cp "$aab" "dist/akou-android-$VERSION.aab"
+          (cd dist && sha256sum ./* > SHA256SUMS)
+
+      - name: Create the GitHub Release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: akou for Android ${{ steps.version.outputs.version }}
+          body_path: ${{ runner.temp }}/notes.md
+          # The iOS app has no GitHub release; an Android pre-1.0 build is still a prerelease.
+          prerelease: true
+          make_latest: false
+          files: |
+            dist/*.apk
+            dist/*.aab
+            dist/SHA256SUMS
