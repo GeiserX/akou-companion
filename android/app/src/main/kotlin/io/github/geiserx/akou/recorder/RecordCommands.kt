@@ -21,8 +21,6 @@ class RecordCommands(
     private val scope: CoroutineScope,
     /** Where a Start records to: the target, or the server id alone when its URL or key is missing. */
     private val resolve: suspend () -> Pair<RecordTarget?, UUID?>,
-    /** The demo is on: record with its scripted live text, to no server. */
-    private val demo: suspend () -> Boolean = { false },
     /** The service should end now: nothing is recording and nothing is stopping. */
     private val endService: () -> Unit,
     private val startFailed: (Exception) -> Unit = {},
@@ -30,10 +28,14 @@ class RecordCommands(
 ) {
     private val mutex = Mutex()
 
-    fun start(): Job = scope.launch {
+    /**
+     * [demo] is decided when Record is pressed, not read later: a Leave demo that lands before this
+     * start runs must not turn a demo recording into one that uploads, or the reverse.
+     */
+    fun start(demo: Boolean = false): Job = scope.launch {
         mutex.withLock {
             try {
-                if (demo()) {
+                if (demo) {
                     recorder.start(null, null, demo = true)
                 } else {
                     val (target, serverId) = resolve()

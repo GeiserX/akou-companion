@@ -6,7 +6,9 @@ akou companion (the app, called akou on the home screen) is a client for an akou
 
 ## What the app sends, and where
 
-- **To the akou servers you add in Settings, and nowhere else.** The app sends the audio you record, the title, workspace and language you choose for it, and your server key. It reads back your recordings, their transcripts and their audio. You set the address of each server, which usually sits on your own network or your own tailnet.
+- **To the akou servers you add in Settings, and nowhere else.** You set the address of each server, which usually sits on your own network or your own tailnet.
+  - On iPhone, the app sends the audio you record, the title, workspace and language you choose for it, and your server key. It reads back your recordings, their transcripts and their audio.
+  - On Android, the app sends the audio you record, an id for the recording, and your server key. While you record it streams the audio to the server for live text and reads the words back. It reads the server's name, version and features, and the state of each upload until the server confirms it kept the recording.
 - **Nothing to the developer or to anyone else.** The app has no analytics, no advertising, no tracking, no crash reporting service and no account.
 - **Nothing at all in the demo.** The demo runs entirely inside the app and opens no network connection.
 

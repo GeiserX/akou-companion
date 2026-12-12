@@ -36,6 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import io.github.geiserx.akou.core.client.LiveSession
 import io.github.geiserx.akou.core.client.LiveTranscript
@@ -67,6 +70,9 @@ fun RecordScreen(onSettings: () -> Unit) {
     val scope = rememberCoroutineScope()
     var serverNote by remember { mutableStateOf<String?>(null) }
     var permissionNote by remember { mutableStateOf<String?>(null) }
+    // Record was pressed and the service has not answered yet: Leave demo waits, so the start keeps its mode.
+    var starting by remember { mutableStateOf(false) }
+    LaunchedEffect(state, startError) { if (state != Recorder.State.Idle || startError != null) starting = false }
 
     // Whether "Record to" has live text, so the screen can say so before recording (RecordView.swift).
     LaunchedEffect(demo) {
@@ -99,7 +105,12 @@ fun RecordScreen(onSettings: () -> Unit) {
             !notify -> "Without notifications the recording still runs, but you will not see it in the notification drawer."
             else -> null
         }
-        if (mic) RecordingService.start(context)
+        if (mic) {
+            starting = true
+            RecordingService.start(context, demo)
+        } else {
+            starting = false
+        }
     }
 
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -111,7 +122,10 @@ fun RecordScreen(onSettings: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Demo: nothing leaves this phone", color = MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { scope.launch { DemoMode.leave(context, settings) } }, enabled = state == Recorder.State.Idle) {
+                TextButton(
+                    onClick = { scope.launch { DemoMode.leave(context, settings, recorder.fileInUse) } },
+                    enabled = state == Recorder.State.Idle && !starting,
+                ) {
                     Text("Leave demo")
                 }
             }
@@ -144,13 +158,14 @@ fun RecordScreen(onSettings: () -> Unit) {
                                 add(Manifest.permission.POST_NOTIFICATIONS)
                             }
                         }
-                        if (needed.isEmpty()) RecordingService.start(context) else ask.launch(needed.toTypedArray())
+                        starting = true
+                        if (needed.isEmpty()) RecordingService.start(context, demo) else ask.launch(needed.toTypedArray())
                     }
                     is Recorder.State.Recording, is Recorder.State.Paused -> RecordingService.stop(context)
                     Recorder.State.Stopping -> {}
                 }
             },
-            enabled = state != Recorder.State.Stopping,
+            enabled = state != Recorder.State.Stopping && !(starting && state == Recorder.State.Idle),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (state is Recorder.State.Recording || state is Recorder.State.Paused) "Stop" else "Record") }
         if (s is Recorder.State.Recording || s is Recorder.State.Paused) {
@@ -189,42 +204,54 @@ fun RecordScreen(onSettings: () -> Unit) {
     }
 }
 
-/** Plays the last demo recording back through the speaker, so the demo shows the microphone really recorded. */
+/**
+ * Plays the last demo recording back through the speaker, so the demo shows the microphone really
+ * recorded. Playback stops when the app leaves the screen (ON_STOP), not only when the screen goes.
+ */
 @Composable
 private fun DemoPlayback(file: File) {
     var player by remember(file) { mutableStateOf<MediaPlayer?>(null) }
     var error by remember(file) { mutableStateOf<String?>(null) }
-    DisposableEffect(file) {
+    fun release() {
+        player?.release()
+        player = null
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(file, lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) release() }
+        lifecycle.addObserver(observer)
         onDispose {
-            player?.release()
-            player = null
+            lifecycle.removeObserver(observer)
+            release()
         }
     }
     OutlinedButton(
         onClick = {
-            val playing = player
-            if (playing != null) {
-                playing.release()
-                player = null
+            if (player != null) {
+                release()
                 return@OutlinedButton
             }
             val p = MediaPlayer()
+            player = p
+            error = null
+            val failed = { what: String ->
+                if (player === p) release() else p.release()
+                error = "This recording cannot be played ($what)."
+            }
             try {
                 p.setAudioAttributes(
                     AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
                 )
                 p.setDataSource(file.path)
-                p.setOnCompletionListener { done ->
-                    done.release()
-                    if (player === done) player = null
+                p.setOnPreparedListener { ready -> if (player === ready) ready.start() }
+                p.setOnCompletionListener { done -> if (player === done) release() }
+                p.setOnErrorListener { failedPlayer, what, extra ->
+                    if (player === failedPlayer) failed("error $what/$extra")
+                    true
                 }
-                p.prepare()
-                p.start()
-                player = p
-                error = null
+                p.prepareAsync()
             } catch (e: Exception) {
-                p.release()
-                error = "This recording cannot be played: ${e.message ?: e.javaClass.simpleName}"
+                failed(e.message ?: e.javaClass.simpleName)
             }
         },
         modifier = Modifier.fillMaxWidth(),

@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -25,11 +28,12 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun WelcomeScreen(onAddServer: () -> Unit, onDemo: () -> Unit, onSkip: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        // Scrolls, so the choices stay reachable in landscape and with large fonts.
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(48.dp))
         Text("akou", style = MaterialTheme.typography.displayMedium)
         Text(
             "Record on your phone and read the words while you speak. Your own akou server makes the transcript: " +
@@ -37,7 +41,7 @@ fun WelcomeScreen(onAddServer: () -> Unit, onDemo: () -> Unit, onSkip: () -> Uni
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(48.dp))
         Button(onClick = onAddServer, modifier = Modifier.fillMaxWidth()) { Text("Add my akou server") }
         OutlinedButton(onClick = onDemo, modifier = Modifier.fillMaxWidth()) { Text("Try the demo") }
         Text(

@@ -48,24 +48,42 @@ class DemoRecordingTests {
         r.start(target, target.id, demo = true)
         testScheduler.runCurrent()
         assertEquals(LiveSession.State.Live(DemoLiveText.ENGINE), r.liveState.value)
-        // 2.4 s of audio: the script's words that started by then, 0.5 s to 2.1 s.
+        // 2.4 s of audio: the script's words that started by then, 0.5 s to 2.1 s. The file encodes
+        // on its own thread, so the words are read after stop(), which waits for every page.
         source!!.deliver(16000 * 12 / 5)
-        testScheduler.runCurrent()
-        r.pause()
-        testScheduler.runCurrent()
-        val wordsAtPause = r.transcript.value.openLine?.text
-        assertEquals("This is the akou demo.", wordsAtPause)
-        r.resume()
         val f = assertNotNull(r.stop())
 
         assertEquals(0, serverLiveMade, "the demo never opens the server's live text")
         assertTrue(f.demo)
-        assertNull(f.serverId, "a demo recording names no server, so nothing can upload it")
+        // No server: the upload queue would fall back to "Record to", which is why the service routes it away (below).
+        assertNull(f.serverId)
         assertEquals(demo.absoluteFile, f.file.parentFile.absoluteFile)
         assertTrue(f.file.length() > 0)
         assertEquals(emptyList(), recordings.listFiles()!!.toList(), "nothing for the start-up sweep to find")
         assertEquals(f, finished)
-        assertEquals("This is the akou demo.", r.transcript.value.items.filterIsInstance<io.github.geiserx.akou.core.client.LiveTranscript.Line>().first().text)
+        assertEquals(
+            listOf("This is the akou demo."),
+            r.transcript.value.items.filterIsInstance<io.github.geiserx.akou.core.client.LiveTranscript.Line>().map { it.text },
+        )
+    }
+
+    /** The service's hand-off (RecordingService's onFinished): a demo recording is kept, never queued. */
+    @Test
+    fun aStoppedDemoRecordingIsKeptAndNeverQueued() = runTest {
+        val recordings = tmp.newFolder("Recordings")
+        val demo = tmp.newFolder("Demo")
+        val r = recorder(backgroundScope, recordings, demo) {}
+        val kept = mutableListOf<FinishedRecording>()
+        val queued = mutableListOf<FinishedRecording>()
+        r.onFinished = { io.github.geiserx.akou.demo.DemoMode.route(it, keep = { f -> kept += f }, enqueue = { f -> queued += f }) }
+        r.start(null, null, demo = true)
+        r.stop()
+        r.start(target)
+        r.stop()
+        assertEquals(1, kept.size)
+        assertTrue(kept.single().demo)
+        assertEquals(1, queued.size)
+        assertEquals(false, queued.single().demo)
     }
 
     @Test

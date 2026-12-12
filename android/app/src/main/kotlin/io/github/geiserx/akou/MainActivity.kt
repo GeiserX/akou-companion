@@ -25,7 +25,9 @@ import io.github.geiserx.akou.settings.Settings
 import io.github.geiserx.akou.ui.SettingsScreen
 import io.github.geiserx.akou.ui.WelcomeScreen
 import io.github.geiserx.akou.upload.Uploads
+import io.github.geiserx.akou.demo.DemoMode
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -72,7 +74,11 @@ class MainActivity : ComponentActivity() {
         if (!startedUp.compareAndSet(false, true)) return
         val app = applicationContext
         val recorder = RecordingService.recorder(app)
-        thread(name = "akou-start-up") { Uploads.get(app).startUp { recorder.fileInUse } }
+        thread(name = "akou-start-up") {
+            Uploads.get(app).startUp { recorder.fileInUse }
+            // A Leave demo cut short by a dead process left its recording: it goes now.
+            runBlocking { DemoMode.sweepIfOff(app, inUse = recorder.fileInUse) }
+        }
     }
 
     private companion object {

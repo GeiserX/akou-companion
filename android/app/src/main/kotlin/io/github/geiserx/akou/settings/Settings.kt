@@ -61,6 +61,18 @@ class Settings(context: Context, val keys: SecretStore = KeystoreSecretStore(Fil
         }
     }
 
+    /**
+     * The demo off, in the same write as the first-run flag: with no server in the book, the
+     * first-run screen shows again.
+     */
+    suspend fun leaveDemo() {
+        store.edit {
+            it[DEMO] = false
+            val book = it[BOOK]?.let(ServerBook::decode) ?: ServerBook()
+            if (book.servers.isEmpty()) it[WELCOMED] = false
+        }
+    }
+
     suspend fun setWelcomed(welcomed: Boolean) {
         store.edit { it[WELCOMED] = welcomed }
     }

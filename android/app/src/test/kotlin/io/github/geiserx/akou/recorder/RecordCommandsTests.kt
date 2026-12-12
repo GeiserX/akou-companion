@@ -58,8 +58,8 @@ class RecordCommandsTests {
         var resolved = 0
         var finished: FinishedRecording? = null
         r.onFinished = { finished = it }
-        val c = RecordCommands(r, backgroundScope, resolve = { resolved += 1; target to target.id }, demo = { true }, endService = {})
-        c.start().join()
+        val c = RecordCommands(r, backgroundScope, resolve = { resolved += 1; target to target.id }, endService = {})
+        c.start(demo = true).join()
         c.stop().join()
         assertEquals(0, resolved, "the demo never reads Record to")
         assertTrue(finished!!.demo)
