@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.geiserx.akou.recorder
 
+import io.github.geiserx.akou.core.client.DemoLiveText
 import io.github.geiserx.akou.core.client.LiveSession
 import io.github.geiserx.akou.core.client.LiveText
 import io.github.geiserx.akou.core.client.LiveTranscript
@@ -35,6 +36,8 @@ data class FinishedRecording(
     val model: String,
     /** The server it was recorded for: its upload goes there. */
     val serverId: UUID?,
+    /** Made in the demo: it stays on the phone and is never queued for upload. */
+    val demo: Boolean = false,
 )
 
 /** What the Record screen shows of the live text: closed lines and gaps, and the line still growing. */
@@ -57,6 +60,9 @@ class Recorder(
     private val makeLive: (RecordTarget, List<ByteArray>, LiveHello) -> LiveText = { t, headers, hello ->
         LiveSession(t.url, t.key, hello, headers)
     },
+    /** Where demo recordings are written: apart from [directory], so the start-up sweep never queues one. */
+    private val demoDirectory: File = directory,
+    private val makeDemoLive: () -> LiveText = ::DemoLiveText,
     private val now: () -> Long = System::currentTimeMillis,
     private val newId: () -> UUID = UUID::randomUUID,
 ) {
@@ -122,6 +128,7 @@ class Recorder(
         val language: String,
         val model: String,
         val serverId: UUID?,
+        val demo: Boolean,
         val forwarder: Job,
         var listener: Job? = null,
     )
@@ -148,15 +155,16 @@ class Recorder(
 
     /**
      * Starts a recording for [target] (live text and upload), or for [serverId] alone when the
-     * server's URL or key is missing, so it is still queued for that server.
+     * server's URL or key is missing, so it is still queued for that server. A [demo] recording
+     * goes to the demo directory with the demo's scripted live text, and no server.
      */
-    suspend fun start(target: RecordTarget?, serverId: UUID? = target?.id) {
+    suspend fun start(target: RecordTarget?, serverId: UUID? = target?.id, demo: Boolean = false) {
         if (_state.value != State.Idle || current != null) throw Failure.AlreadyRecording()
         if (!hasPermission()) throw Failure.MicrophoneDenied()
         if (_state.value != State.Idle || current != null) throw Failure.AlreadyRecording()
 
         val id = newId()
-        val file = File(directory, "$id.opus")
+        val file = File(if (demo) demoDirectory else directory, "$id.opus")
         fileInUse = file
         val output: RecordingOutput
         val source: SampleSource
@@ -178,12 +186,19 @@ class Recorder(
 
         // A1 has no language or model setting yet: auto, as the upload reads it.
         val hello = LiveHello()
-        val live = if (serverSupportsLive != false && target != null) makeLive(target, output.headerPages, hello) else null
+        val live = when {
+            demo -> makeDemoLive()
+            serverSupportsLive != false && target != null -> makeLive(target, output.headerPages, hello)
+            else -> null
+        }
         val forwarder = scope.launch {
             for (page in output.pages) live?.send(page.data, page.end)
         }
         val startedAt = now()
-        val rec = Current(id, output, source, live, startedAt, hello.language, hello.model, target?.id ?: serverId, forwarder)
+        val rec = Current(
+            id, output, source, live, startedAt, hello.language, hello.model,
+            if (demo) null else target?.id ?: serverId, demo, forwarder,
+        )
         current = rec
         transcriptModel = LiveTranscript()
         publishTranscript()
@@ -282,7 +297,7 @@ class Recorder(
         val finished = FinishedRecording(
             id = rec.id, file = rec.output.file, startedAt = rec.startedAt, seconds = seconds,
             deliveredSamples = rec.source.deliveredSamples, language = rec.language, model = rec.model,
-            serverId = rec.serverId,
+            serverId = rec.serverId, demo = rec.demo,
         )
         _state.value = State.Idle
         try {

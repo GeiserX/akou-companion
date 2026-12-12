@@ -53,6 +53,20 @@ class RecordCommandsTests {
     }
 
     @Test
+    fun theDemoRecordsToNoServerWithoutReadingTheTarget() = runTest {
+        val r = recorder(backgroundScope)
+        var resolved = 0
+        var finished: FinishedRecording? = null
+        r.onFinished = { finished = it }
+        val c = RecordCommands(r, backgroundScope, resolve = { resolved += 1; target to target.id }, endService = {})
+        c.start(demo = true).join()
+        c.stop().join()
+        assertEquals(0, resolved, "the demo never reads Record to")
+        assertTrue(finished!!.demo)
+        assertEquals(null, finished!!.serverId)
+    }
+
+    @Test
     fun aStopDuringAStartThatFailsEndsTheService() = runTest {
         val gate = CompletableDeferred<Boolean>()
         val r = recorder(backgroundScope, permission = { gate.await() })

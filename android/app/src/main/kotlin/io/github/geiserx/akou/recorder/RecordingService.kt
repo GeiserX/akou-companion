@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
 import io.github.geiserx.akou.R
+import io.github.geiserx.akou.demo.DemoMode
 import io.github.geiserx.akou.opus.LibopusEncoder
 import io.github.geiserx.akou.settings.Settings
 import io.github.geiserx.akou.upload.Uploads
@@ -49,9 +50,10 @@ class RecordingService : Service() {
             ACTION_START -> {
                 // Within seconds of startForegroundService, whatever happens next.
                 // A second Start while recording keeps the notification as it is.
+                val demo = intent.getBooleanExtra(EXTRA_DEMO, false)
                 startForeground(NOTIFICATION_ID, notificationFor(recorder(this).state.value, serverName), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-                commands(this).start()
-                watchState()
+                commands(this).start(demo)
+                watchState(demo)
             }
             ACTION_STOP -> commands(this).stop()
             ACTION_PAUSE -> commands(this).pause()
@@ -87,12 +89,13 @@ class RecordingService : Service() {
     }
 
     /** Redraws the notification on every state change, as the iOS Live Activity is (ActivityController.swift:29-33). */
-    private fun watchState() {
+    private fun watchState(demo: Boolean) {
         if (watch != null) return
         val r = recorder(this)
         val nm = getSystemService(NotificationManager::class.java)
         watch = scope.launch {
-            serverName = runCatching { Settings(applicationContext).book().recordToServer?.name }.getOrNull()
+            // A demo recording stays on the phone, which the notification says without a name.
+            serverName = if (demo) null else runCatching { Settings(applicationContext).book().recordToServer?.name }.getOrNull()
             r.state.collect { state ->
                 // Idle is the start-up notification or the end, which takes the notification away.
                 if (state != Recorder.State.Idle) nm.notify(NOTIFICATION_ID, notificationFor(state, serverName))
@@ -120,6 +123,8 @@ class RecordingService : Service() {
         const val ACTION_STOP = "io.github.geiserx.akou.action.STOP"
         const val ACTION_PAUSE = "io.github.geiserx.akou.action.PAUSE"
         const val ACTION_RESUME = "io.github.geiserx.akou.action.RESUME"
+        /** On a Start: record in the demo. Read from the intent, so the mode is the one Record was pressed in. */
+        const val EXTRA_DEMO = "io.github.geiserx.akou.extra.DEMO"
         private const val CHANNEL_ID = "recording"
         const val NOTIFICATION_ID = 1
         private const val TAG = "RecordingService"
@@ -156,6 +161,7 @@ class RecordingService : Service() {
                     hasPermission = { app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
                     makeOutput = { file -> RecordingFile(file, LibopusEncoder()) },
                     makeSource = { sink -> AudioCapture(app, sink) },
+                    demoDirectory = DemoMode.directory(app),
                 ).also { instance = it }
             }
         }
@@ -170,7 +176,7 @@ class RecordingService : Service() {
                     r.onFinished = { f ->
                         // For the measure lane: what the file says against what the microphone delivered.
                         Log.i(TAG, "finished ${f.id}: ${f.seconds} s in the file, ${f.deliveredSamples} samples delivered")
-                        Uploads.get(app).enqueue(f)
+                        DemoMode.route(f, keep = DemoMode::keep, enqueue = Uploads.get(app)::enqueue)
                         service?.end()
                     }
                     RecordCommands(
@@ -192,9 +198,9 @@ class RecordingService : Service() {
             }
         }
 
-        fun start(context: Context) {
+        fun start(context: Context, demo: Boolean = false) {
             _startError.value = null
-            context.startForegroundService(Intent(context, RecordingService::class.java).setAction(ACTION_START))
+            context.startForegroundService(Intent(context, RecordingService::class.java).setAction(ACTION_START).putExtra(EXTRA_DEMO, demo))
         }
 
         fun stop(context: Context) {

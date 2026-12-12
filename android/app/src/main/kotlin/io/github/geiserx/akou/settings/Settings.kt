@@ -46,6 +46,37 @@ class Settings(context: Context, val keys: SecretStore = KeystoreSecretStore(Fil
         store.edit { it[KEEP_LOCAL_COPY] = keep }
     }
 
+    /** The demo is on: the Record screen records with the demo's script, to no server (DemoMode.swift). */
+    val demo: Flow<Boolean> = store.data.map { prefs -> prefs[DEMO] ?: false }
+
+    suspend fun demo(): Boolean = demo.first()
+
+    /** The first-run screen was answered. Cleared when leaving the demo leaves no server, so it shows again. */
+    val welcomed: Flow<Boolean> = store.data.map { prefs -> prefs[WELCOMED] ?: false }
+
+    suspend fun setDemo(on: Boolean) {
+        store.edit {
+            it[DEMO] = on
+            it[WELCOMED] = true
+        }
+    }
+
+    /**
+     * The demo off, in the same write as the first-run flag: with no server in the book, the
+     * first-run screen shows again.
+     */
+    suspend fun leaveDemo() {
+        store.edit {
+            it[DEMO] = false
+            val book = it[BOOK]?.let(ServerBook::decode) ?: ServerBook()
+            if (book.servers.isEmpty()) it[WELCOMED] = false
+        }
+    }
+
+    suspend fun setWelcomed(welcomed: Boolean) {
+        store.edit { it[WELCOMED] = welcomed }
+    }
+
     fun key(server: UUID): String? = keys.load(server.toString())
 
     /** "Record to" with its URL and key, or null when either is missing. */
@@ -59,5 +90,7 @@ class Settings(context: Context, val keys: SecretStore = KeystoreSecretStore(Fil
     private companion object {
         val BOOK = stringPreferencesKey("server_book")
         val KEEP_LOCAL_COPY = booleanPreferencesKey("keep_local_copy")
+        val DEMO = booleanPreferencesKey("demo")
+        val WELCOMED = booleanPreferencesKey("welcomed")
     }
 }
