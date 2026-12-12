@@ -104,7 +104,7 @@ jobs:
           apk=android/app/build/outputs/apk/release/app-release.apk
           aab=android/app/build/outputs/bundle/release/app-release.aab
           # Exactly one signer each, and every AAB entry signed. Not -strict: the keys are self-signed, which -strict reports as an error.
-          apk_certs=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | tr 'a-f' 'A-F' | sort -u)
+          apk_certs=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^.*[Ss]igner[^:]*: certificate SHA-256 digest: //p; s/^Signer #[0-9]* certificate SHA-256 digest: //p' | tr 'a-f' 'A-F' | sort -u)
           aab_certs=$(keytool -printcert -jarfile "$aab" | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | sort -u)
           [ "$(printf '%s\n' "$apk_certs" | grep -c .)" = 1 ] || { echo "::error::the APK has not exactly one signer: $apk_certs"; exit 1; }
           [ "$(printf '%s\n' "$aab_certs" | grep -c .)" = 1 ] || { echo "::error::the AAB has not exactly one signer: $aab_certs"; exit 1; }
