@@ -279,9 +279,9 @@ class UploadPassTests {
                 val item = shown.single { it.recordingId == "rec-live" }
                 stateDuringPost = item.state
                 lineDuringPost = uploadLine(item, sdkInt = 29)
-                UploadQueue.Answer.Http(202, """{"id":"job-live","status":"queued","keep_audio":true}""")
+                UploadQueue.Answer.Http(202, Headers.headersOf(), """{"id":"job-live","status":"queued","keep_audio":true}""".encodeToByteArray())
             } else {
-                UploadQueue.Answer.Http(200, """{"id":"job-live","status":"done","keep_audio":true}""")
+                UploadQueue.Answer.Http(200, Headers.headersOf(), """{"id":"job-live","status":"done","keep_audio":true}""".encodeToByteArray())
             }
         }
         UploadPass(q, transport, log = { shown = q.items }).run(setOf(server), server, clients, only = "rec-live")
