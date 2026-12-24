@@ -18,6 +18,10 @@ android {
         // versionCode is major * 10000 + minor * 100 + patch; android-release.yml checks both against the tag.
         versionCode = 102
         versionName = "0.1.2"
+        ndk {
+            // Match :opus so AndroidX never adds an ABI folder (such as x86) without libakouopus.so.
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The real-server test runs only by hand (`am instrument -e class ...EndToEndTests` with its
         // arguments). Skipped through an assumption, AGP writes it into the results as a failure.

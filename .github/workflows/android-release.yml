@@ -117,6 +117,12 @@ jobs:
             unzip -l "$apk" | grep -q "lib/$abi/libakouopus.so" || { echo "::error::release APK missing lib/$abi/libakouopus.so"; exit 1; }
             unzip -l "$aab" | grep -q "base/lib/$abi/libakouopus.so" || { echo "::error::release AAB missing base/lib/$abi/libakouopus.so"; exit 1; }
           done
+          for abi in $(unzip -Z1 "$apk" | sed -n 's|^lib/\([^/]*\)/.*||p' | sort -u); do
+            unzip -l "$apk" | grep -q "lib/$abi/libakouopus.so" || { echo "::error::release APK ABI $abi has no libakouopus.so"; exit 1; }
+          done
+          for abi in $(unzip -Z1 "$aab" | sed -n 's|^base/lib/\([^/]*\)/.*||p' | sort -u); do
+            unzip -l "$aab" | grep -q "base/lib/$abi/libakouopus.so" || { echo "::error::release AAB ABI $abi has no libakouopus.so"; exit 1; }
+          done
           echo "APK signer $apk_cert"; echo "AAB signer $aab_cert"
           [ "$apk_cert" = "$APK_CERT_SHA256" ] || { echo "::error::the APK is not signed with the release key"; exit 1; }
           [ "$aab_cert" = "$AAB_CERT_SHA256" ] || { echo "::error::the AAB is not signed with the upload key"; exit 1; }
