@@ -95,15 +95,15 @@ jobs:
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           aab=android/app/build/outputs/bundle/debug/app-debug.aab
           for abi in armeabi-v7a arm64-v8a x86_64; do
-            unzip -l "$apk" | grep -q "lib/$abi/libakouopus.so" || { echo "::error::APK missing lib/$abi/libakouopus.so"; exit 1; }
-            unzip -l "$aab" | grep -q "base/lib/$abi/libakouopus.so" || { echo "::error::AAB missing base/lib/$abi/libakouopus.so"; exit 1; }
+            unzip -Z1 "$apk" | grep -Fx "lib/$abi/libakouopus.so" >/dev/null || { echo "::error::APK missing lib/$abi/libakouopus.so"; exit 1; }
+            unzip -Z1 "$aab" | grep -Fx "base/lib/$abi/libakouopus.so" >/dev/null || { echo "::error::AAB missing base/lib/$abi/libakouopus.so"; exit 1; }
           done
           # Every ABI folder present in the APK or AAB must carry our encoder (no orphan AndroidX-only ABI).
           for abi in $(unzip -Z1 "$apk" | awk -F/ '/^lib\/[^\/]+\//{print $2}' | sort -u); do
-            unzip -l "$apk" | grep -q "lib/$abi/libakouopus.so" || { echo "::error::APK ABI $abi has no libakouopus.so"; exit 1; }
+            unzip -Z1 "$apk" | grep -Fx "lib/$abi/libakouopus.so" >/dev/null || { echo "::error::APK ABI $abi has no libakouopus.so"; exit 1; }
           done
           for abi in $(unzip -Z1 "$aab" | awk -F/ '/^base\/lib\/[^\/]+\//{print $3}' | sort -u); do
-            unzip -l "$aab" | grep -q "base/lib/$abi/libakouopus.so" || { echo "::error::AAB ABI $abi has no libakouopus.so"; exit 1; }
+            unzip -Z1 "$aab" | grep -Fx "base/lib/$abi/libakouopus.so" >/dev/null || { echo "::error::AAB ABI $abi has no libakouopus.so"; exit 1; }
           done
           unzip -p "$apk" lib/armeabi-v7a/libakouopus.so > "$RUNNER_TEMP/libakouopus-armv7.so"
           readelf -h "$RUNNER_TEMP/libakouopus-armv7.so" | grep -q "ELF32" || { echo "::error::armeabi-v7a .so is not ELF32"; exit 1; }

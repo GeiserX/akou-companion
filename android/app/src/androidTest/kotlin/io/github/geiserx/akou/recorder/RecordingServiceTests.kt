@@ -14,6 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.WorkManager
 import io.github.geiserx.akou.MainActivity
 import io.github.geiserx.akou.demo.DemoMode
+import java.io.File
 import io.github.geiserx.akou.core.client.ServerBook
 import io.github.geiserx.akou.core.ogg.OggPage
 import io.github.geiserx.akou.settings.Settings
@@ -180,15 +181,26 @@ class RecordingServiceTests {
 
     @Test
     fun demoRecordsShowsLiveWordsAndPlaysBack() {
+        val settings = Settings(context)
+        val demoDir = DemoMode.directory(context)
+        val backupDir = File(context.cacheDir, "demo-backup-${System.nanoTime()}").apply { mkdirs() }
+        val existingDemoFiles = demoDir.listFiles().orEmpty().filter { it.isFile }
+        for (existing in existingDemoFiles) existing.copyTo(File(backupDir, existing.name), overwrite = true)
+
+        val wasDemo = runBlocking { settings.demo() }
+        // Enable demo mode before launching MainActivity so its startup sweep preserves the demo file.
+        runBlocking { settings.setDemo(true) }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             RecordingService.start(context, demo = true)
             await("demo recording") { recorder.state.value is Recorder.State.Recording }
+            val routed = CountDownLatch(1)
             val route = recorder.onFinished
             previousOnFinished = route
             recorder.onFinished = { f ->
                 finished = f
                 route(f)
+                routed.countDown()
             }
             // DemoLiveText emits words from its script as pages arrive (~0.5 s in).
             await("demo live words") {
@@ -196,11 +208,12 @@ class RecordingServiceTests {
                 t.items.isNotEmpty() || t.openLine != null
             }
             RecordingService.stop(context)
+            assertTrue(routed.await(10, TimeUnit.SECONDS), "onFinished callback did not complete")
             await("demo idle") { recorder.isIdle }
 
             val f = assertNotNull(finished)
             assertTrue(f.demo)
-            assertEquals(DemoMode.directory(context).canonicalPath, f.file.parentFile?.canonicalPath)
+            assertEquals(demoDir.canonicalPath, f.file.parentFile?.canonicalPath)
             assertTrue(f.file.isFile && f.file.length() > 0)
             assertTrue(Uploads.get(context).queue.item(f.id.toString()) == null, "demo recordings are never queued")
 
@@ -230,6 +243,13 @@ class RecordingServiceTests {
             }
         } finally {
             scenario.close()
+            finished?.file?.delete()
+            for (saved in backupDir.listFiles().orEmpty()) {
+                demoDir.mkdirs()
+                saved.copyTo(File(demoDir, saved.name), overwrite = true)
+            }
+            backupDir.deleteRecursively()
+            runBlocking { if (wasDemo) settings.setDemo(true) else settings.leaveDemo() }
         }
     }
 
