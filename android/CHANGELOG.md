@@ -9,6 +9,7 @@ Broader Android device support.
 - Lower the minimum version from Android 12 (API 31) to Android 10 (API 29).
 - Add 32-bit ARM (`armeabi-v7a`) native binaries alongside `arm64-v8a` and `x86_64`, so devices running 32-bit Android can install the app.
 - Guard Android 11+ foreground-service types, Android 12+ notification deferral, and Android 12+ expedited upload work so Android 10 and 11 run without crashes while Android 12+ behaviour stays unchanged.
+- Show "uploading" while an upload is in flight, and note on Android 10 and 11 when Android may hold a pending upload while the phone sleeps.
 
 ## 0.1.1
 

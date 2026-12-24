@@ -106,10 +106,10 @@ jobs:
             unzip -Z1 "$aab" | grep -Fx "base/lib/$abi/libakouopus.so" >/dev/null || { echo "::error::AAB ABI $abi has no libakouopus.so"; exit 1; }
           done
           unzip -p "$apk" lib/armeabi-v7a/libakouopus.so > "$RUNNER_TEMP/libakouopus-armv7.so"
-          readelf -h "$RUNNER_TEMP/libakouopus-armv7.so" | grep -q "ELF32" || { echo "::error::armeabi-v7a .so is not ELF32"; exit 1; }
-          readelf -h "$RUNNER_TEMP/libakouopus-armv7.so" | grep -q "ARM" || { echo "::error::armeabi-v7a .so is not ARM"; exit 1; }
+          readelf -h "$RUNNER_TEMP/libakouopus-armv7.so" | grep "ELF32" >/dev/null || { echo "::error::armeabi-v7a .so is not ELF32"; exit 1; }
+          readelf -h "$RUNNER_TEMP/libakouopus-armv7.so" | grep "ARM" >/dev/null || { echo "::error::armeabi-v7a .so is not ARM"; exit 1; }
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           badging=$("$aapt2" dump badging "$apk")
           printf '%s\n' "$badging" | grep -E "sdkVersion|minSdkVersion|targetSdkVersion|native-code|uses-feature"
-          printf '%s\n' "$badging" | grep -Eq "(^| )(sdkVersion|minSdkVersion):'29'" || { echo "::error::APK minSdkVersion is not 29"; exit 1; }
-          printf '%s\n' "$badging" | grep "^native-code:" | grep -q "armeabi-v7a" || { echo "::error::APK native-code missing armeabi-v7a"; exit 1; }
+          printf '%s\n' "$badging" | grep -E "(^| )(sdkVersion|minSdkVersion):'29'" >/dev/null || { echo "::error::APK minSdkVersion is not 29"; exit 1; }
+          printf '%s\n' "$badging" | grep "^native-code:" | grep "armeabi-v7a" >/dev/null || { echo "::error::APK native-code missing armeabi-v7a"; exit 1; }

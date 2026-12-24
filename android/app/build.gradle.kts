@@ -153,11 +153,56 @@ val ffprobePausedStream = tasks.register<FfprobePausedStream>("ffprobePausedStre
     outputsDir.set(additionalTestOutput)
 }
 
+/**
+ * After the instrumented tests, ffprobe decodes (`-count_frames`) the Ogg Opus file that
+ * `screenOffRecordingUploadsThroughRealWorkManager` received at its local server and handed over
+ * through TestStorage. Checks codec, mono, decoded frame count > 0, and duration within 20 ms.
+ */
+abstract class FfprobeUploadedStream : DefaultTask() {
+    @get:Internal abstract val outputsDir: DirectoryProperty
+
+    @TaskAction
+    fun probe() {
+        val files = outputsDir.get().asFile.walkTopDown().filter { it.name == STREAM_NAME }.toList()
+        if (files.isEmpty()) throw GradleException("no $STREAM_NAME under ${outputsDir.get().asFile}: the screen-off upload test did not hand over its file")
+        val ffprobe = (System.getenv("PATH") ?: "").split(File.pathSeparator).plus(listOf("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"))
+            .filter { it.isNotEmpty() }.map { File(it, "ffprobe") }.firstOrNull { it.canExecute() }
+            ?: throw GradleException("ffprobe not found: the uploaded stream cannot be checked")
+        for (f in files) {
+            val expected = File(f.parentFile, "$STREAM_NAME.seconds").readText().trim().toDouble()
+            val p = ProcessBuilder(
+                ffprobe.path, "-v", "error", "-count_frames",
+                "-show_entries", "stream=codec_name,channels,nb_read_frames:format=duration",
+                "-of", "default=nw=1", f.path,
+            ).redirectErrorStream(true).start()
+            val text = p.inputStream.bufferedReader().readText()
+            if (!p.waitFor(30, TimeUnit.SECONDS) || p.exitValue() != 0) throw GradleException("ffprobe failed on $f: $text")
+            val got = text.lineSequence().firstOrNull { it.startsWith("duration=") }?.removePrefix("duration=")?.toDoubleOrNull()
+                ?: throw GradleException("ffprobe reads no duration from $f: $text")
+            val frames = text.lineSequence().firstOrNull { it.startsWith("nb_read_frames=") }?.removePrefix("nb_read_frames=")?.toLongOrNull() ?: 0L
+            val audio = got - PRE_SKIP_SECONDS
+            if (!text.contains("codec_name=opus") || !text.contains("channels=1") || frames <= 0L || abs(audio - expected) >= 0.02) {
+                throw GradleException("ffprobe on $f reads $got s (audio $audio s, $frames frames), expected $expected s: $text")
+            }
+            logger.lifecycle("ffprobe: ${f.name} decoded $frames opus mono frames, $got s with pre-skip, expected $expected s within 20 ms")
+        }
+    }
+
+    companion object {
+        const val STREAM_NAME = "uploaded-screen-off.opus"
+        const val PRE_SKIP_SECONDS = 312.0 / 48000.0
+    }
+}
+
+val ffprobeUploadedStream = tasks.register<FfprobeUploadedStream>("ffprobeUploadedStream") {
+    outputsDir.set(additionalTestOutput)
+}
+
 tasks.configureEach {
     if (name == "connectedDebugAndroidTest") {
         // A file left by an earlier run must not pass the check for this one.
         doFirst { delete(additionalTestOutput) }
-        finalizedBy(ffprobePausedStream)
+        finalizedBy(ffprobePausedStream, ffprobeUploadedStream)
     }
 }
 

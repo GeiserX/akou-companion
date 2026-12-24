@@ -38,6 +38,8 @@ jobs:
         include:
           - api-level: 29
             target: default
+          - api-level: 30
+            target: aosp_atd
           - api-level: 34
             target: aosp_atd
     steps:
@@ -100,3 +102,25 @@ jobs:
             fi
             grep -ho 'tests="[0-9]*" failures="[0-9]*"' $m/build/outputs/androidTest-results/connected/debug/*.xml
           done
+
+      - name: Print failing tests
+        if: failure()
+        working-directory: android
+        run: |
+          for f in opus/build/outputs/androidTest-results/connected/debug/*.xml app/build/outputs/androidTest-results/connected/debug/*.xml; do
+            [ -f "$f" ] || continue
+            if grep -E 'failures="[1-9]|errors="[1-9]' "$f" >/dev/null; then
+              echo "=== Failed test XML: $f ==="
+              cat "$f"
+            fi
+          done
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-test-reports-api-${{ matrix.api-level }}
+          path: |
+            android/*/build/outputs/androidTest-results/
+            android/*/build/reports/androidTests/
+          if-no-files-found: ignore
