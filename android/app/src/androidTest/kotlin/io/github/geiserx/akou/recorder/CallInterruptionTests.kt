@@ -2,6 +2,7 @@
 package io.github.geiserx.akou.recorder
 
 import android.Manifest
+import android.os.Build
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import android.util.Log
@@ -35,7 +36,9 @@ class CallInterruptionTests {
     fun aCallPausesTheRecordingAndItsEndResumesIt() {
         assumeTrue("run by hand with -e akouCallTest true", InstrumentationRegistry.getArguments().getString("akouCallTest") == "true")
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
-        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        }
         runBlocking { Settings(context).save(ServerBook()) }
         val recorder = RecordingService.recorder(context)
         val scenario = ActivityScenario.launch(MainActivity::class.java)

@@ -2,6 +2,14 @@
 
 Each release is tagged `android-vX.Y.Z`. The newest is first.
 
+## 0.1.2
+
+Broader Android device support.
+
+- Lower the minimum version from Android 12 (API 31) to Android 10 (API 29).
+- Add 32-bit ARM (`armeabi-v7a`) native binaries alongside `arm64-v8a` and `x86_64`, so devices running 32-bit Android can install the app.
+- Guard Android 11+ foreground-service types, Android 12+ notification deferral, and Android 12+ expedited upload work so Android 10 and 11 run without crashes while Android 12+ behaviour stays unchanged.
+
 ## 0.1.1
 
 The first Android build, for closed testing on Google Play and as an APK here.

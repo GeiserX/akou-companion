@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import io.github.geiserx.akou.R
@@ -51,7 +52,13 @@ class RecordingService : Service() {
                 // Within seconds of startForegroundService, whatever happens next.
                 // A second Start while recording keeps the notification as it is.
                 val demo = intent.getBooleanExtra(EXTRA_DEMO, false)
-                startForeground(NOTIFICATION_ID, notificationFor(recorder(this).state.value, serverName), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                val notification = notificationFor(recorder(this).state.value, serverName)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                } else {
+                    // FOREGROUND_SERVICE_TYPE_MICROPHONE was added in API 30; API 29 starts without a type.
+                    startForeground(NOTIFICATION_ID, notification)
+                }
                 commands(this).start(demo)
                 watchState(demo)
             }

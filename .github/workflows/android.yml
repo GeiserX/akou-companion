@@ -74,7 +74,7 @@ jobs:
         working-directory: android
         run: |
           set -o pipefail
-          ./gradlew --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :opus:assemble :opus:assembleDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          ./gradlew --no-daemon -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 :core:test :app:testDebugUnitTest :app:lintDebug :opus:lintDebug :app:assembleDebug :app:bundleDebug :app:assembleDebugAndroidTest :opus:assemble :opus:assembleDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
           if grep -q "Executed 0 tests" "$RUNNER_TEMP/gradle.log"; then
             echo "::error::A test task ran no tests."
             exit 1
@@ -87,3 +87,22 @@ jobs:
             echo "::error::No :app test results were written."
             exit 1
           fi
+
+      - name: Check ABIs and merged manifest
+        if: steps.changes.outputs.android == 'true'
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          aab=android/app/build/outputs/bundle/debug/app-debug.aab
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            unzip -l "$apk" | grep -q "lib/$abi/libakouopus.so" || { echo "::error::APK missing lib/$abi/libakouopus.so"; exit 1; }
+            unzip -l "$aab" | grep -q "base/lib/$abi/libakouopus.so" || { echo "::error::AAB missing base/lib/$abi/libakouopus.so"; exit 1; }
+          done
+          unzip -p "$apk" lib/armeabi-v7a/libakouopus.so > "$RUNNER_TEMP/libakouopus-armv7.so"
+          readelf -h "$RUNNER_TEMP/libakouopus-armv7.so" | grep -q "ELF32" || { echo "::error::armeabi-v7a .so is not ELF32"; exit 1; }
+          readelf -h "$RUNNER_TEMP/libakouopus-armv7.so" | grep -q "ARM" || { echo "::error::armeabi-v7a .so is not ARM"; exit 1; }
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          badging=$("$aapt2" dump badging "$apk")
+          printf '%s\n' "$badging" | grep -E "^(sdkVersion|targetSdkVersion|native-code|uses-feature)"
+          printf '%s\n' "$badging" | grep -q "^sdkVersion:'29'" || { echo "::error::APK sdkVersion is not 29"; exit 1; }
+          printf '%s\n' "$badging" | grep "^native-code:" | grep -q "armeabi-v7a" || { echo "::error::APK native-code missing armeabi-v7a"; exit 1; }

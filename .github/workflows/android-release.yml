@@ -113,6 +113,10 @@ jobs:
           if grep -qi "unsigned entries" "$RUNNER_TEMP/jarsigner.txt"; then echo "::error::the AAB has unsigned entries"; exit 1; fi
           apk_cert=$apk_certs
           aab_cert=$aab_certs
+          for abi in armeabi-v7a arm64-v8a; do
+            unzip -l "$apk" | grep -q "lib/$abi/libakouopus.so" || { echo "::error::release APK missing lib/$abi/libakouopus.so"; exit 1; }
+            unzip -l "$aab" | grep -q "base/lib/$abi/libakouopus.so" || { echo "::error::release AAB missing base/lib/$abi/libakouopus.so"; exit 1; }
+          done
           echo "APK signer $apk_cert"; echo "AAB signer $aab_cert"
           [ "$apk_cert" = "$APK_CERT_SHA256" ] || { echo "::error::the APK is not signed with the release key"; exit 1; }
           [ "$aab_cert" = "$AAB_CERT_SHA256" ] || { echo "::error::the AAB is not signed with the upload key"; exit 1; }
