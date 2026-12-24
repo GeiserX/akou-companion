@@ -80,8 +80,8 @@ dependencies {
 }
 
 /**
- * Downloads the libopus tarball once per build directory and checks its SHA-256, so the four CMake
- * configurations (two ABIs, debug and release) extract a local file instead of each fetching it.
+ * Downloads the libopus tarball once per build directory and checks its SHA-256, so the six CMake
+ * configurations (three ABIs, debug and release) extract a local file instead of each fetching it.
  * CMake checks the same hash again, and falls back to the URL when the file is missing (IDE sync).
  */
 abstract class FetchLibopus : DefaultTask() {
