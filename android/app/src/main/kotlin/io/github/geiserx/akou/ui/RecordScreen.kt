@@ -164,7 +164,7 @@ fun RecordScreen(onSettings: () -> Unit) {
                     Recorder.State.Idle -> {
                         val needed = buildList {
                             if (!hasMic(context)) add(Manifest.permission.RECORD_AUDIO)
-                            // A runtime permission from API 33; on 31 and 32 notifications need no grant.
+                            // A runtime permission from API 33; on API 32 and earlier notifications need no grant.
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                             ) {

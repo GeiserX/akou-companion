@@ -26,13 +26,13 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        minSdk = 31
+        minSdk = 29
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The round-trip test hands its file to the host through TestStorage for ffprobe.
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"
         ndk {
-            // arm64-v8a for phones and the arm64 emulator, x86_64 for the CI emulator.
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // armeabi-v7a for 32-bit ARM phones, arm64-v8a for 64-bit ARM phones and the arm64 emulator, x86_64 for the CI emulator.
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
         }
         externalNativeBuild {
             cmake {
@@ -56,6 +56,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        warningsAsErrors = false
+        abortOnError = true
+        error += setOf("NewApi", "InlinedApi")
     }
 }
 

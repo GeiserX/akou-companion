@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.os.Build
 import io.github.geiserx.akou.MainActivity
 import io.github.geiserx.akou.core.client.LiveTranscript
 
@@ -56,7 +57,10 @@ object RecordingNotification {
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_STATUS)
             .setContentIntent(open)
-            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        // FGS notification deferral started in API 31; earlier versions show the notification at once.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
         if (c.chronometerBase != null) {
             b.setUsesChronometer(true).setShowWhen(true).setWhen(c.chronometerBase)
         } else {

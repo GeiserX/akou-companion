@@ -11,7 +11,7 @@
 #define AKOU_FRAME_SAMPLES 320
 #define AKOU_MAX_PACKET 1500
 
-static OpusEncoder *encoder_of(jlong handle) { return (OpusEncoder *)(intptr_t)handle; }
+static OpusEncoder *encoder_of(jlong handle) { return (OpusEncoder *)(uintptr_t)handle; }
 
 // 16 kHz mono VOIP. Returns the handle, or 0 with the libopus error in err[0].
 JNIEXPORT jlong JNICALL
@@ -26,7 +26,7 @@ Java_io_github_geiserx_akou_opus_OpusNative_create(JNIEnv *env, jobject self, ji
     if (e == NULL && code == OPUS_OK) code = OPUS_ALLOC_FAIL;
     jint out = code;
     (*env)->SetIntArrayRegion(env, err, 0, 1, &out);
-    return (jlong)(intptr_t)e;
+    return (jlong)(uintptr_t)e;
 }
 
 JNIEXPORT jint JNICALL

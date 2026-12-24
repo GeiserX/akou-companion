@@ -4,12 +4,16 @@ package io.github.geiserx.akou.recorder
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.Build
 import android.os.PowerManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.WorkManager
 import io.github.geiserx.akou.MainActivity
+import io.github.geiserx.akou.demo.DemoMode
 import io.github.geiserx.akou.core.client.ServerBook
 import io.github.geiserx.akou.core.ogg.OggPage
 import io.github.geiserx.akou.settings.Settings
@@ -23,6 +27,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.fail
 
 /**
@@ -41,7 +48,9 @@ class RecordingServiceTests {
     fun setUp() {
         val ui = instrumentation.uiAutomation
         ui.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
-        ui.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ui.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        }
         // No Record to server: no live text and no upload target.
         runBlocking { Settings(context).save(ServerBook()) }
         shell("input keyevent KEYCODE_WAKEUP")
@@ -166,6 +175,62 @@ class RecordingServiceTests {
         val wall = (System.currentTimeMillis() - startedAt) / 1000.0
         assertTrue(f.seconds < wall - 2.4, "file ${f.seconds} s, ${wall} s since the start")
         scenario.close()
+    }
+
+
+    @Test
+    fun demoRecordsShowsLiveWordsAndPlaysBack() {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            RecordingService.start(context, demo = true)
+            await("demo recording") { recorder.state.value is Recorder.State.Recording }
+            val route = recorder.onFinished
+            previousOnFinished = route
+            recorder.onFinished = { f ->
+                finished = f
+                route(f)
+            }
+            // DemoLiveText emits words from its script as pages arrive (~0.5 s in).
+            await("demo live words") {
+                val t = recorder.transcript.value
+                t.items.isNotEmpty() || t.openLine != null
+            }
+            RecordingService.stop(context)
+            await("demo idle") { recorder.isIdle }
+
+            val f = assertNotNull(finished)
+            assertTrue(f.demo)
+            assertEquals(DemoMode.directory(context).canonicalPath, f.file.parentFile?.canonicalPath)
+            assertTrue(f.file.isFile && f.file.length() > 0)
+            assertTrue(Uploads.get(context).queue.item(f.id.toString()) == null, "demo recordings are never queued")
+
+            // Platform MediaPlayer must decode the recorded Ogg Opus file on this API level.
+            val ready = CountDownLatch(1)
+            val err = AtomicReference<String?>(null)
+            val player = MediaPlayer()
+            try {
+                player.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                player.setDataSource(f.file.path)
+                player.setOnPreparedListener { ready.countDown() }
+                player.setOnErrorListener { _, what, extra ->
+                    err.set("error $what/$extra")
+                    ready.countDown()
+                    true
+                }
+                player.prepareAsync()
+                assertTrue(ready.await(5, TimeUnit.SECONDS), "MediaPlayer did not prepare")
+                assertEquals(null, err.get(), "MediaPlayer failed: ${err.get()}")
+            } finally {
+                player.release()
+            }
+        } finally {
+            scenario.close()
+        }
     }
 
     private fun awaitNotification(actions: List<String>): Notification {
