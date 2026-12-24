@@ -206,11 +206,12 @@ class RecordingServiceTests {
         val wasDemo = runBlocking { settings.demo() }
         // Enable demo mode before launching MainActivity so its startup sweep preserves the demo file.
         runBlocking { settings.setDemo(true) }
+        val routed = CountDownLatch(1)
+        var hookInstalled = false
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             RecordingService.start(context, demo = true)
             await("demo recording") { recorder.state.value is Recorder.State.Recording }
-            val routed = CountDownLatch(1)
             val route = recorder.onFinished
             previousOnFinished = route
             recorder.onFinished = { f ->
@@ -218,6 +219,7 @@ class RecordingServiceTests {
                 route(f)
                 routed.countDown()
             }
+            hookInstalled = true
             // DemoLiveText emits words from its script as pages arrive (~0.5 s in).
             await("demo live words") {
                 val t = recorder.transcript.value
@@ -258,6 +260,11 @@ class RecordingServiceTests {
                 player.release()
             }
         } finally {
+            if (!recorder.isIdle) {
+                RecordingService.stop(context)
+                if (hookInstalled) routed.await(10, TimeUnit.SECONDS)
+                await("demo idle in cleanup") { recorder.isIdle }
+            }
             scenario.close()
             finished?.file?.delete()
             for (saved in backupDir.listFiles().orEmpty()) {
