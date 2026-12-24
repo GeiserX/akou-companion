@@ -99,10 +99,10 @@ jobs:
             unzip -l "$aab" | grep -q "base/lib/$abi/libakouopus.so" || { echo "::error::AAB missing base/lib/$abi/libakouopus.so"; exit 1; }
           done
           # Every ABI folder present in the APK or AAB must carry our encoder (no orphan AndroidX-only ABI).
-          for abi in $(unzip -Z1 "$apk" | sed -n 's|^lib/\([^/]*\)/.*||p' | sort -u); do
+          for abi in $(unzip -Z1 "$apk" | awk -F/ '/^lib\/[^\/]+\//{print $2}' | sort -u); do
             unzip -l "$apk" | grep -q "lib/$abi/libakouopus.so" || { echo "::error::APK ABI $abi has no libakouopus.so"; exit 1; }
           done
-          for abi in $(unzip -Z1 "$aab" | sed -n 's|^base/lib/\([^/]*\)/.*||p' | sort -u); do
+          for abi in $(unzip -Z1 "$aab" | awk -F/ '/^base\/lib\/[^\/]+\//{print $3}' | sort -u); do
             unzip -l "$aab" | grep -q "base/lib/$abi/libakouopus.so" || { echo "::error::AAB ABI $abi has no libakouopus.so"; exit 1; }
           done
           unzip -p "$apk" lib/armeabi-v7a/libakouopus.so > "$RUNNER_TEMP/libakouopus-armv7.so"
