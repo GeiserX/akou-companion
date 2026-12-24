@@ -299,8 +299,14 @@ private fun liveLine(s: LiveSession.State): String = when (s) {
     }
 }
 
-private fun uploadLine(item: UploadQueue.Item): String = when (val st = item.state) {
-    UploadQueue.State.Pending -> "Last recording: waiting to upload" + (item.lastError?.let { " ($it)" } ?: "")
+internal fun uploadLine(item: UploadQueue.Item, sdkInt: Int = Build.VERSION.SDK_INT): String = when (val st = item.state) {
+    UploadQueue.State.Pending -> buildString {
+        append("Last recording: waiting to upload")
+        item.lastError?.let { append(" ($it)") }
+        if (sdkInt < Build.VERSION_CODES.S) {
+            append(". Android may hold the upload while the phone sleeps. Unlock it to send sooner.")
+        }
+    }
     UploadQueue.State.Uploading -> "Last recording: uploading"
     is UploadQueue.State.Submitted -> "Last recording: uploaded, job ${st.jobId}"
     is UploadQueue.State.Done -> "Last recording: on the server, job ${st.jobId}"

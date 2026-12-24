@@ -3,6 +3,7 @@ package io.github.geiserx.akou.upload
 
 import io.github.geiserx.akou.core.client.JobsClient
 import io.github.geiserx.akou.core.client.UploadQueue
+import io.github.geiserx.akou.ui.uploadLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import okhttp3.Headers
@@ -264,5 +265,39 @@ class UploadPassTests {
         UploadPass(q, server(kept())).run(setOf(server), server, clients, only = "rec-a")
         assertEquals(listOf("rec-a"), sent.filter { it.method == "POST" }.map { it.header("Idempotency-Key") })
         assertEquals(UploadQueue.State.Pending, q.item("rec-b")!!.state)
+    }
+
+    @Test
+    fun theUploadingStateIsVisibleWhileTheUploadRuns() = runTest {
+        val q = queue().apply { add("rec-live") }
+        var shown: List<UploadQueue.Item> = q.items
+        var stateDuringPost: UploadQueue.State? = null
+        var lineDuringPost: String? = null
+        val transport = UploadQueue.Transport { r ->
+            sent += r
+            if (r.method == "POST") {
+                val item = shown.single { it.recordingId == "rec-live" }
+                stateDuringPost = item.state
+                lineDuringPost = uploadLine(item, sdkInt = 29)
+                UploadQueue.Answer.Http(202, """{"id":"job-live","status":"queued","keep_audio":true}""")
+            } else {
+                UploadQueue.Answer.Http(200, """{"id":"job-live","status":"done","keep_audio":true}""")
+            }
+        }
+        UploadPass(q, transport, log = { shown = q.items }).run(setOf(server), server, clients, only = "rec-live")
+        assertEquals(UploadQueue.State.Uploading, stateDuringPost)
+        assertEquals("Last recording: uploading", lineDuringPost)
+    }
+
+    @Test
+    fun uploadLineExplainsSleepWaitOnAndroid10And11Only() {
+        val q = queue().apply { add("rec-sleep") }
+        val pending = q.item("rec-sleep")!!
+        val on29 = uploadLine(pending, sdkInt = 29)
+        val on30 = uploadLine(pending, sdkInt = 30)
+        val on31 = uploadLine(pending, sdkInt = 31)
+        assertTrue(on29.contains("Android may hold the upload while the phone sleeps. Unlock it to send sooner."), on29)
+        assertEquals(on29, on30)
+        assertEquals("Last recording: waiting to upload", on31)
     }
 }
