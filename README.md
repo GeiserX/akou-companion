@@ -13,7 +13,7 @@ akou-companion is an iPhone app that records on the phone and shows a live trans
 
 It talks to any akou server you point it at, with a URL and an `ak_` key. Nothing goes through a third party.
 
-Status: early. This repository holds AkouKit (the tested core) and the app's record screen; there is no build to install yet. The milestones are in [docs/DESIGN.md](docs/DESIGN.md):
+Status: early. This repository holds AkouKit (the tested core) and the app's record screen; there is no iPhone build to install yet. The milestones are in [docs/DESIGN.md](docs/DESIGN.md):
 
 - M0, the server's live route: done in akou
 - M1, foreground recording with live text and upload: in progress
@@ -21,6 +21,16 @@ Status: early. This repository holds AkouKit (the tested core) and the app's rec
 - M3, the server as the library, a last-recording summary and a recent-recordings widget: in progress
 - M4, QR pairing and the Apple Watch: planned ([docs/M4.md](docs/M4.md))
 - M5, several servers and each one's history (calls, dictations, files) as far as its key allows: in progress
+
+## Android testers wanted
+
+**We need your help.** If you find akou for Android useful, please join the Google Play test. Google only lets us publish the app after 12 people have been in the test for 14 days in a row.
+
+1. Join the [testers group](https://groups.google.com/g/geiserx-android-testers) with the Google account you use in the Play Store.
+2. Open the [test page](https://play.google.com/apps/testing/io.github.geiserx.akou) with the same account and tap **Become a tester**.
+3. Tap **download it on Google Play**, install the app, and keep it installed until the test ends.
+
+More details and help: [issue #53](https://github.com/GeiserX/akou-companion/issues/53).
 
 ## Features
 
