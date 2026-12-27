@@ -26,7 +26,7 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        minSdk = 29
+        minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The round-trip test hands its file to the host through TestStorage for ffprobe.
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"

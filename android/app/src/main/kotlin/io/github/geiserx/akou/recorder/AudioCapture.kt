@@ -10,10 +10,13 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
+import androidx.core.content.ContextCompat
 import java.util.concurrent.Executor
 
 /**
@@ -22,7 +25,7 @@ import java.util.concurrent.Executor
  * If the device refuses 16 kHz it records at 48 kHz and [Downsampler48To16] brings it down.
  *
  * Pause, resume, the system silencing the input (`registerAudioRecordingCallback` and
- * `isClientSilenced`), a lost route and the audio-server restart (`ERROR_DEAD_OBJECT`) are
+ * `isClientSilenced`; before API 29 a phone call, [CallWatch]), a lost route and the audio-server restart (`ERROR_DEAD_OBJECT`) are
  * [CaptureEngine]'s rules; this class opens the real [AudioRecord] for it.
  */
 class AudioCapture private constructor(
@@ -75,10 +78,10 @@ class AudioCapture private constructor(
 
         /** The microphone for [sink]; its events and [SampleSource.onInterruption] come on the main thread. */
         operator fun invoke(context: Context, sink: (FloatArray) -> Unit): AudioCapture {
-            val mainExecutor = context.mainExecutor
+            val mainExecutor = ContextCompat.getMainExecutor(context) // Context.getMainExecutor needs API 28
             @Suppress("MissingPermission") // checked by the recorder before start()
             val engine = CaptureEngine(
-                open = { events -> openMicrophone(mainExecutor, events) },
+                open = { events -> openMicrophone(context, mainExecutor, events) },
                 sink = sink,
                 post = { mainExecutor.execute(it) },
                 log = { Log.i(TAG, it) },
@@ -87,9 +90,14 @@ class AudioCapture private constructor(
         }
 
         @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-        private fun openMicrophone(executor: Executor, events: Microphone.Events): Microphone? {
+        private fun openMicrophone(context: Context, executor: Executor, events: Microphone.Events): Microphone? {
             val (r, rate) = build(TARGET_RATE) ?: build(FALLBACK_RATE) ?: return null
-            return AudioRecordMicrophone(r, rate, executor, events)
+            val silencing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                SilencedCallback(r, executor, events)
+            } else {
+                CallWatch(r, context.getSystemService(AudioManager::class.java), events)
+            }
+            return AudioRecordMicrophone(r, rate, silencing)
         }
 
         @RequiresPermission(Manifest.permission.RECORD_AUDIO)
@@ -125,28 +133,76 @@ class AudioCapture private constructor(
     }
 }
 
+/** Tells a [Microphone]'s events when its input is silenced, from its creation until [close]. */
+internal interface SilenceSource {
+    fun close()
+}
+
 /**
- * One [AudioRecord] for the [CaptureEngine]. Its recording callback reports `isClientSilenced`: a
- * phone call or the Assistant silences our input instead of stopping it (docs/ANDROID.md, section 5).
+ * API 29 and later: the recording callback reports `isClientSilenced`. A phone call or the Assistant
+ * silences our input instead of stopping it (docs/ANDROID.md, section 5).
  */
+@RequiresApi(Build.VERSION_CODES.Q)
+internal class SilencedCallback(
+    private val record: AudioRecord,
+    executor: Executor,
+    private val events: Microphone.Events,
+) : AudioManager.AudioRecordingCallback(), SilenceSource {
+    init {
+        record.registerAudioRecordingCallback(executor, this)
+    }
+
+    override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+        // Only this AudioRecord's own configuration; it is absent while stopped.
+        val mine = configs.firstOrNull { it.clientAudioSessionId == record.audioSessionId } ?: return
+        events.silenced(mine.isClientSilenced)
+    }
+
+    override fun close() {
+        runCatching { record.unregisterAudioRecordingCallback(this) }
+    }
+}
+
+/**
+ * API 26 to 28, where Android has no silenced signal: a phone call, read from the audio mode twice a
+ * second on the main thread (there is no mode listener before API 31, and the mode needs no
+ * permission). As with [SilencedCallback], a stopped [AudioRecord] reports nothing.
+ */
+internal class CallWatch(
+    private val record: AudioRecord,
+    private val audio: AudioManager,
+    private val events: Microphone.Events,
+) : SilenceSource, Runnable {
+    private val main = Handler(Looper.getMainLooper())
+
+    @Volatile private var closed = false
+
+    init {
+        main.post(this)
+    }
+
+    override fun run() {
+        if (closed) return
+        if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) events.silenced(audio.mode == AudioManager.MODE_IN_CALL)
+        main.postDelayed(this, POLL_MS)
+    }
+
+    override fun close() {
+        closed = true
+        main.removeCallbacks(this)
+    }
+
+    companion object {
+        const val POLL_MS = 500L
+    }
+}
+
+/** One [AudioRecord] for the [CaptureEngine]; [silencing] tells the engine when its input is silenced. */
 internal class AudioRecordMicrophone(
     private val record: AudioRecord,
     override val rate: Int,
-    executor: Executor,
-    private val events: Microphone.Events,
+    private val silencing: SilenceSource,
 ) : Microphone {
-    private val callback = object : AudioManager.AudioRecordingCallback() {
-        override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
-            // Only this AudioRecord's own configuration; it is absent while stopped.
-            val mine = configs.firstOrNull { it.clientAudioSessionId == record.audioSessionId } ?: return
-            events.silenced(mine.isClientSilenced)
-        }
-    }
-
-    init {
-        record.registerAudioRecordingCallback(executor, callback)
-    }
-
     override fun start(): Boolean = try {
         record.startRecording()
         record.recordingState == AudioRecord.RECORDSTATE_RECORDING
@@ -163,7 +219,7 @@ internal class AudioRecordMicrophone(
     override fun read(buffer: FloatArray, count: Int): Int = record.read(buffer, 0, count, AudioRecord.READ_BLOCKING)
 
     override fun release() {
-        runCatching { record.unregisterAudioRecordingCallback(callback) }
+        silencing.close()
         runCatching { record.release() }
     }
 }

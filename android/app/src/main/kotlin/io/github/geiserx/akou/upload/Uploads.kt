@@ -129,7 +129,7 @@ class Uploads private constructor(context: Context) {
                 .setInputData(workDataOf(KEY_RECORDING to recordingId))
                 .addTag(TAG)
             when (w) {
-                // Expedited jobs need API 31+; on API 29-30 WorkManager falls back to a foreground
+                // Expedited jobs need API 31+; on API 26-30 WorkManager falls back to a foreground
                 // service that calls getForegroundInfo(), which we do not use for uploads.
                 UploadSchedule.When.Now -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     b.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)

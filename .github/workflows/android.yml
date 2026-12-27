@@ -111,5 +111,5 @@ jobs:
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           badging=$("$aapt2" dump badging "$apk")
           printf '%s\n' "$badging" | grep -E "sdkVersion|minSdkVersion|targetSdkVersion|native-code|uses-feature"
-          printf '%s\n' "$badging" | grep -E "(^| )(sdkVersion|minSdkVersion):'29'" >/dev/null || { echo "::error::APK minSdkVersion is not 29"; exit 1; }
+          printf '%s\n' "$badging" | grep -E "(^| )(sdkVersion|minSdkVersion):'26'" >/dev/null || { echo "::error::APK minSdkVersion is not 26"; exit 1; }
           printf '%s\n' "$badging" | grep "^native-code:" | grep "armeabi-v7a" >/dev/null || { echo "::error::APK native-code missing armeabi-v7a"; exit 1; }

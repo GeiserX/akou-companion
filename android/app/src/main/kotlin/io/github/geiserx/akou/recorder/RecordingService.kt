@@ -56,7 +56,7 @@ class RecordingService : Service() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
                 } else {
-                    // FOREGROUND_SERVICE_TYPE_MICROPHONE was added in API 30; API 29 starts without a type.
+                    // FOREGROUND_SERVICE_TYPE_MICROPHONE was added in API 30; API 26-29 start without a type.
                     startForeground(NOTIFICATION_ID, notification)
                 }
                 commands(this).start(demo)

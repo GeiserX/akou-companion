@@ -35,7 +35,7 @@ class PauseResumeFileTests {
 
     @Test
     fun aPausedRecordingIsOneContinuousStreamOfTheRecordedTime(): Unit = runBlocking {
-        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
+        instrumentation.grant(Manifest.permission.RECORD_AUDIO)
         val dir = File(context.filesDir, "pause-test").apply { deleteRecursively(); mkdirs() }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val recorder = Recorder(

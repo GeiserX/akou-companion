@@ -11,7 +11,7 @@
 
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
 
-    <!-- allowBackup stays false so Android 10 and 11 never back up keys or recordings. From Android 12
+    <!-- allowBackup stays false so Android 8 to 11 never back up keys or recordings. From Android 12
          (API 31) dataExtractionRules also keeps the encrypted keys (filesDir/keys) out of cloud backup
          and device-to-device transfer. -->
     <application
