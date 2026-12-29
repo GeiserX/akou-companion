@@ -78,15 +78,16 @@ class AudioCapture private constructor(
 
         /** The microphone for [sink]; its events and [SampleSource.onInterruption] come on the main thread. */
         operator fun invoke(context: Context, sink: (FloatArray) -> Unit): AudioCapture {
-            val mainExecutor = ContextCompat.getMainExecutor(context) // Context.getMainExecutor needs API 28
+            val app = context.applicationContext // the engine keeps it for the whole recording
+            val mainExecutor = ContextCompat.getMainExecutor(app) // Context.getMainExecutor needs API 28
             @Suppress("MissingPermission") // checked by the recorder before start()
             val engine = CaptureEngine(
-                open = { events -> openMicrophone(context, mainExecutor, events) },
+                open = { events -> openMicrophone(app, mainExecutor, events) },
                 sink = sink,
                 post = { mainExecutor.execute(it) },
                 log = { Log.i(TAG, it) },
             )
-            return AudioCapture(context.applicationContext, engine)
+            return AudioCapture(app, engine)
         }
 
         @RequiresPermission(Manifest.permission.RECORD_AUDIO)
@@ -184,7 +185,7 @@ internal class CallWatch(
     override fun run() {
         if (closed) return
         if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) events.silenced(audio.mode == AudioManager.MODE_IN_CALL)
-        main.postDelayed(this, POLL_MS)
+        if (!closed) main.postDelayed(this, POLL_MS) // close() may have come from the capture thread
     }
 
     override fun close() {

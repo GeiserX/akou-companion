@@ -81,6 +81,20 @@ class AudioCaptureSdkTests {
         assertEquals(Duration.ZERO, shadowOf(app.mainLooper).nextScheduledTaskTime, "nothing polls after the stop")
     }
 
+    /** The user's own pause stops the microphone, so a call during it must not resume the recording. */
+    @Test
+    @Config(sdk = [26, 27, 28])
+    fun beforeApi29ACallDuringTheUsersPauseIsNotAnInterruption() {
+        capture.start()
+        aSecond()
+        capture.pause()
+        audio.mode = AudioManager.MODE_IN_CALL
+        aSecond()
+        audio.mode = AudioManager.MODE_NORMAL
+        aSecond()
+        assertTrue(interruptions.isEmpty())
+    }
+
     /** From API 29 the system's silenced signal is the only one, as before. */
     @Test
     @Config(sdk = [29, 34])
