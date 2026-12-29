@@ -27,7 +27,7 @@ class AudioCaptureTests {
 
     @Before
     fun grantMicrophone() {
-        InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
+        InstrumentationRegistry.getInstrumentation().grant(Manifest.permission.RECORD_AUDIO)
     }
 
     @Test

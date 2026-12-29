@@ -23,7 +23,8 @@ import kotlin.test.fail
  * A phone call pauses the recording and its end resumes it. Run by hand, never in the connected
  * run: the host places the call. With `-e akouCallTest true`, it starts recording, logs "recording
  * started", and waits for the host to ring (`adb emu gsm call <n>`). The emulator has no one to
- * pick up, so the test answers the ringing call itself through Telecom (with the shell's permission),
+ * pick up, so the test answers the ringing call itself through Telecom (with the shell's permission;
+ * before API 29 a test cannot borrow it, so the shell presses the call key),
  * then waits for the system pause, for the hang-up (`gsm cancel <n>`) and the resume.
  */
 @ByHand
@@ -35,9 +36,9 @@ class CallInterruptionTests {
     @Test
     fun aCallPausesTheRecordingAndItsEndResumesIt() {
         assumeTrue("run by hand with -e akouCallTest true", InstrumentationRegistry.getArguments().getString("akouCallTest") == "true")
-        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
+        instrumentation.grant(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+            instrumentation.grant(Manifest.permission.POST_NOTIFICATIONS)
         }
         runBlocking { Settings(context).save(ServerBook()) }
         val recorder = RecordingService.recorder(context)
@@ -48,14 +49,15 @@ class CallInterruptionTests {
         val answer = Thread {
             val telecom = context.getSystemService(TelecomManager::class.java)
             val phone = context.getSystemService(TelephonyManager::class.java)
-            instrumentation.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_PHONE_STATE)
+            val asShell = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            if (asShell) instrumentation.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_PHONE_STATE)
             try {
                 val until = System.currentTimeMillis() + 90_000
                 while (System.currentTimeMillis() < until) {
                     @Suppress("DEPRECATION")
                     if (phone.callState == TelephonyManager.CALL_STATE_RINGING) {
                         @Suppress("DEPRECATION")
-                        telecom.acceptRingingCall()
+                        if (asShell) telecom.acceptRingingCall() else instrumentation.shell("input keyevent KEYCODE_CALL")
                         Log.i(TAG, "answered the ringing call")
                         return@Thread
                     }
@@ -63,7 +65,7 @@ class CallInterruptionTests {
                 }
             } catch (_: InterruptedException) {
             } finally {
-                instrumentation.uiAutomation.dropShellPermissionIdentity()
+                if (asShell) instrumentation.uiAutomation.dropShellPermissionIdentity()
             }
         }.apply { start() }
         try {

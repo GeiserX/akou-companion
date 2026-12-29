@@ -36,6 +36,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - api-level: 26
+            target: default
+          - api-level: 28
+            target: default
           - api-level: 29
             target: default
           - api-level: 30

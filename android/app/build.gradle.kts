@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.geiserx.akou"
-        minSdk = 29
+        minSdk = 26
         targetSdk = 36
         // versionCode is major * 10000 + minor * 100 + patch; android-release.yml checks both against the tag.
         versionCode = 102
@@ -97,6 +97,7 @@ dependencies {
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

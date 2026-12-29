@@ -61,10 +61,9 @@ class RecordingServiceTests {
 
     @Before
     fun setUp() {
-        val ui = instrumentation.uiAutomation
-        ui.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
+        instrumentation.grant(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ui.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+            instrumentation.grant(Manifest.permission.POST_NOTIFICATIONS)
         }
         // No Record to server: no live text and no upload target.
         runBlocking { Settings(context).save(ServerBook()) }
@@ -454,9 +453,7 @@ class RecordingServiceTests {
         }
     }
 
-    private fun shell(cmd: String) {
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(cmd)).use { it.readBytes() }
-    }
+    private fun shell(cmd: String) = instrumentation.shell(cmd)
 
     private companion object {
         const val UPLOADED_STREAM_NAME = "uploaded-screen-off.opus"
