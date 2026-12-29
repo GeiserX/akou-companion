@@ -2,7 +2,9 @@
 
 Each release is tagged `android-vX.Y.Z`. The newest is first.
 
-## Unreleased
+## 0.1.3
+
+akou now runs on Android 8 and 9.
 
 - Lower the minimum version from Android 10 (API 29) to Android 8.0 (API 26).
 - On Android 8 and 9 a phone call pauses the recording and hanging up resumes it, as on newer versions. Those versions do not tell an app that its microphone is silenced, so akou reads the phone's call state from the audio mode. A call inside another app does not pause the recording there.

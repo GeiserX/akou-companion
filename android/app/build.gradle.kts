@@ -16,8 +16,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // versionCode is major * 10000 + minor * 100 + patch; android-release.yml checks both against the tag.
-        versionCode = 102
-        versionName = "0.1.2"
+        versionCode = 103
+        versionName = "0.1.3"
         ndk {
             // Match :opus so AndroidX never adds an ABI folder (such as x86) without libakouopus.so.
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
